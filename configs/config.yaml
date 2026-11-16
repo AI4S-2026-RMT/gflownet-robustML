@@ -1,0 +1,11 @@
+# Root hydra config. Later commits add config groups (problem, sampler, classifier,
+# experiment) to this defaults list.
+defaults:
+  - hydra: default
+  - _self_
+
+# Name of the experiment; used in the output directory.
+name: dev
+
+# Master seed. All randomness must derive from it through explicit generators.
+seed: 0

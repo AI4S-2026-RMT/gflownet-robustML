@@ -24,6 +24,21 @@ uv run pre-commit install --install-hooks   # one-time: enable git hooks
 | All commit hooks on all files | `uv run pre-commit run --all-files` |
 | Pre-push hooks (adds pytest) | `uv run pre-commit run --all-files --hook-stage pre-push` |
 
+## Running
+
+Runs are configured with [hydra](https://hydra.cc) (configs in [configs/](configs/)):
+
+```sh
+uv run gflownet-robustml                    # default config
+uv run gflownet-robustml seed=3 name=foo    # override values
+uv run gflownet-robustml -m seed=0,1,2      # sweep over seeds
+uv run gflownet-robustml --cfg job          # print the resolved config
+```
+
+Each run writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`), including hydra's
+`.hydra/` snapshot of the config and a `metadata.json` (resolved config, seed, git commit and
+dirty flag, Python/platform). Both directories are gitignored.
+
 ## Checks
 
 - **Git hooks** (pre-commit): whitespace/yaml/toml hygiene, `uv.lock` freshness, ruff
@@ -36,7 +51,8 @@ uv run pre-commit install --install-hooks   # one-time: enable git hooks
 ## Layout
 
 ```
-src/gflownet_robustml/   library code
+src/gflownet_robustml/   library code (cli.py = hydra entry point)
+configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 docs/                    documentation; docs/overleaf holds the paper source
 ```

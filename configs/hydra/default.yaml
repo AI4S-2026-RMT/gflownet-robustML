@@ -1,0 +1,8 @@
+# @package hydra
+# Run layout: outputs/<name>/<date>/<time> for single runs,
+# multirun/<name>/<date>/<time>/<job number> for sweeps (-m).
+run:
+  dir: outputs/${name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+sweep:
+  dir: multirun/${name}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  subdir: ${hydra.job.num}
