@@ -8,10 +8,12 @@ from gflownet_robustml.samplers.base import Sampler, Samples
 from gflownet_robustml.samplers.estimation import estimate_gradients
 from gflownet_robustml.samplers.exact_independent import ExactIndependentSampler
 from gflownet_robustml.samplers.importance import ImportanceSampler
+from gflownet_robustml.samplers.mcmc import MetropolisSampler
 
 __all__ = [
     "ExactIndependentSampler",
     "ImportanceSampler",
+    "MetropolisSampler",
     "Sampler",
     "Samples",
     "estimate_gradients",
