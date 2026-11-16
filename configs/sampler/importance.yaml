@@ -1,0 +1,3 @@
+# Self-normalized importance sampling; flip_probability=0.5 is the uniform proposal.
+_target_: gflownet_robustml.samplers.importance.ImportanceSampler
+flip_probability: 0.5

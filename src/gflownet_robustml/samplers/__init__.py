@@ -7,5 +7,12 @@ Samplers are instantiated from hydra configs (``configs/sampler/*.yaml``) throug
 from gflownet_robustml.samplers.base import Sampler, Samples
 from gflownet_robustml.samplers.estimation import estimate_gradients
 from gflownet_robustml.samplers.exact_independent import ExactIndependentSampler
+from gflownet_robustml.samplers.importance import ImportanceSampler
 
-__all__ = ["ExactIndependentSampler", "Sampler", "Samples", "estimate_gradients"]
+__all__ = [
+    "ExactIndependentSampler",
+    "ImportanceSampler",
+    "Sampler",
+    "Samples",
+    "estimate_gradients",
+]
