@@ -42,6 +42,17 @@ class Problem(Protocol):
         ...
 
     @property
+    def clean_inputs(self) -> IntArray:
+        """The clean observations, as perturbations with zero change; ``(N, num_choices)``."""
+        ...
+
+    @property
+    def separable(self) -> bool:
+        """True if ``log_weight`` is a sum of independent per-choice terms (exact coordinatewise
+        sampling is then valid). For the binary problem this holds iff ``gamma == 0``."""
+        ...
+
+    @property
     def lam(self) -> float:
         """Transport penalty ``lambda``."""
         ...

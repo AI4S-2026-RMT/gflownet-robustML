@@ -1,0 +1,3 @@
+# Exact coordinatewise sampler; only valid for a separable problem (problem.gamma=0).
+# Instantiated as instantiate(cfg.sampler, problem=<CountingProblem>, rng=<Generator>).
+_target_: gflownet_robustml.samplers.exact_independent.ExactIndependentSampler

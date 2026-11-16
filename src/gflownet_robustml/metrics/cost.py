@@ -102,6 +102,14 @@ class CountingProblem:
         return self._problem.num_parameters
 
     @property
+    def clean_inputs(self) -> IntArray:
+        return self._problem.clean_inputs
+
+    @property
+    def separable(self) -> bool:
+        return self._problem.separable
+
+    @property
     def lam(self) -> float:
         return self._problem.lam
 

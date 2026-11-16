@@ -161,6 +161,14 @@ class BinaryClassificationProblem:
     def num_parameters(self) -> int:
         return self.d
 
+    @property
+    def clean_inputs(self) -> NDArray[np.int8]:
+        return self.x_hat
+
+    @property
+    def separable(self) -> bool:
+        return self.gamma == 0
+
     def log_weight(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
         # (f - lam * cost) / (lam * eps) = (sum_j loss_j - lam * flips) / tau
         loss_sum = self.loss(theta, obs, x) * self.d
