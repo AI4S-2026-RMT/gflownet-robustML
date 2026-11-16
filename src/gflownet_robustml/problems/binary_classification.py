@@ -17,6 +17,7 @@ Code conventions
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
@@ -71,6 +72,21 @@ def make_interaction_graph(d: int, rng: np.random.Generator) -> NDArray[np.int8]
     graph[edges[:, 0], edges[:, 1]] = signs
     graph[edges[:, 1], edges[:, 0]] = signs
     return graph
+
+
+@lru_cache(maxsize=8)
+def all_binary_inputs(d: int) -> NDArray[np.int8]:
+    """All ``2**d`` vectors in ``{-1, 1}^d``; row ``r`` has bit ``j`` equal to ``+1`` iff bit
+    ``j`` of the integer ``r`` is set. The result is read-only and cached."""
+    bits = (np.arange(2**d)[:, None] >> np.arange(d)) & 1
+    x = (2 * bits - 1).astype(np.int8)
+    x.setflags(write=False)
+    return x
+
+
+def encode_inputs(x: IntArray) -> NDArray[np.int64]:
+    """Inverse of :func:`all_binary_inputs`: row index of each ``{-1, 1}`` vector in ``x``."""
+    return (((x + 1) // 2).astype(np.int64)) @ (1 << np.arange(x.shape[-1], dtype=np.int64))
 
 
 def interaction_features(x: IntArray, adjacency: NDArray[np.int8], gamma: float) -> Array:
@@ -146,6 +162,7 @@ class BinaryClassificationProblem:
         return self.d
 
     def log_weight(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
+        # (f - lam * cost) / (lam * eps) = (sum_j loss_j - lam * flips) / tau
         loss_sum = self.loss(theta, obs, x) * self.d
         return (loss_sum - self.lam * self.flips(obs, x)) / self.tau
 
@@ -162,6 +179,10 @@ class BinaryClassificationProblem:
     def log_reference(self) -> float:
         """``log nu`` for the uniform reference over all ``4**d`` examples."""
         return -self.d * float(np.log(4.0))
+
+    def perturbations(self, obs: int) -> NDArray[np.int8]:
+        """All ``2**d`` allowed perturbations (every measurement vector); the same for all obs."""
+        return all_binary_inputs(self.d)
 
     @property
     def epsilon(self) -> float:

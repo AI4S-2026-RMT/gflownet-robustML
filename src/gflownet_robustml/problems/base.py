@@ -9,7 +9,8 @@ Perturbations are represented as arrays of ``num_choices`` discrete entries (her
 Methods take a *batch of (observation, perturbation) pairs*, so callers control memory: ``obs``
 has shape ``(B,)`` and ``x`` has shape ``(B, num_choices)``.
 
-This protocol is deliberately small. It grows only when a second problem (e.g. the IMDB
+The protocol mirrors the paper's general formulation (loss ``f``, change cost, ``lambda``,
+``epsilon``, reference ``nu``). It grows only when a second problem (e.g. the IMDB
 word-substitution application) shows what is genuinely shared.
 """
 
@@ -40,10 +41,48 @@ class Problem(Protocol):
         """Dimension ``p`` of the predictor ``theta``."""
         ...
 
+    @property
+    def lam(self) -> float:
+        """Transport penalty ``lambda``."""
+        ...
+
+    @property
+    def epsilon(self) -> float:
+        """Entropic regularization ``epsilon``."""
+        ...
+
+    @property
+    def log_reference(self) -> float:
+        """``log nu(z)`` of the (uniform) reference distribution."""
+        ...
+
+    def loss(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
+        """``f(theta, x)`` for each pair, shape ``(B,)``."""
+        ...
+
+    def change_cost(self, obs: IntArray, x: IntArray) -> Array:
+        """``||z_obs - x||^2`` for each pair, shape ``(B,)``."""
+        ...
+
     def log_weight(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
-        """``log R_theta(x | obs)`` up to a constant that is shared by all ``x`` of one obs."""
+        """``log R_theta(x | obs) - log_reference``, i.e. ``(f - lam * cost) / (lam * eps)``.
+
+        The constant ``nu`` is dropped because it is shared by all ``x``; it cancels in every
+        conditional probability.
+        """
         ...
 
     def loss_gradient(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
         """``grad_theta f(theta, x)``, shape ``(B, num_parameters)``."""
+        ...
+
+
+class EnumerableProblem(Problem, Protocol):
+    """A problem small enough to list every allowed perturbation (needed for the exact reference).
+
+    Only evaluation code may use this; samplers must work from ``Problem`` alone.
+    """
+
+    def perturbations(self, obs: int) -> IntArray:
+        """All allowed perturbations of observation ``obs``, shape ``(S, num_choices)``."""
         ...
