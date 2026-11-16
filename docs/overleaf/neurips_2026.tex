@@ -1,0 +1,369 @@
+\documentclass{article}
+
+% if you need to pass options to natbib, use, e.g.:
+%     \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading neurips_2026
+
+% The authors should use one of these tracks.
+% Before accepting by the NeurIPS conference, select one of the options below.
+% 0. "default" for submission
+\usepackage[main, final]{neurips_2026}
+% the "default" option is equal to the "main" option, which is used for the Main Track with double-blind reviewing.
+% 1. "main" option is used for the Main Track
+%  \usepackage[main]{neurips_2026}
+% 2. "position" option is used for the Position Paper Track
+%  \usepackage[position]{neurips_2026}
+% 3. "eandd" option is used for the Evaluations & Datasets Track
+ % \usepackage[eandd]{neurips_2026}
+% 4. "creativeai" option is used for the Creative AI Track
+%  \usepackage[creativeai]{neurips_2026}
+% 5. "sglblindworkshop" option is used for the Workshop with single-blind reviewing
+ % \usepackage[sglblindworkshop]{neurips_2026}
+% 6. "dblblindworkshop" option is used for the Workshop with double-blind reviewing
+%  \usepackage[dblblindworkshop]{neurips_2026}
+% 7. "education" option is used for the Education Track
+%  \usepackage[education]{neurips_2026}
+
+
+% After being accepted, the authors should add "final" behind the track to compile a camera-ready version.
+% 1. Main Track
+ % \usepackage[main, final]{neurips_2026}
+% 2. Position Paper Track
+%  \usepackage[position, final]{neurips_2026}
+% 3. Evaluations & Datasets Track
+ % \usepackage[eandd, final]{neurips_2026}
+% 4. Creative AI Track
+%  \usepackage[creativeai, final]{neurips_2026}
+% 5. Workshop with single-blind reviewing
+%  \usepackage[sglblindworkshop, final]{neurips_2026}
+% 6. Workshop with double-blind reviewing
+%  \usepackage[dblblindworkshop, final]{neurips_2026}
+% Note. For the workshop paper template, both \title{} and \workshoptitle{} are required, with the former indicating the paper title shown in the title and the latter indicating the workshop title displayed in the footnote.
+% For workshops (5., 6.), the authors should add the name of the workshop, "\workshoptitle" command is used to set the workshop title.
+% \workshoptitle{WORKSHOP TITLE}
+% 7. Education Track
+% \usepackage[education, final]{neurips_2026}
+
+% "preprint" option is used for arXiv or other preprint submissions
+ % \usepackage[preprint]{neurips_2026}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{amsmath} 
+\usepackage{tcolorbox}
+\usepackage[dvipsnames]{xcolor}
+\definecolor{linkgreen}{HTML}{009A33}
+\usepackage{blindtext}
+\usepackage{mathrsfs}
+\newcommand{\setvarphi}{\mathscr{B}}
+\newcommand{\objweight}{w}
+%\usepackage{authblk}
+\usepackage{mathtools}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks,
+    linkcolor={linkgreen},
+    citecolor={blue!50!black},
+    urlcolor={blue!50!black}
+}
+\newtheorem{definition}{Definition}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\hP}{\widehat{\mathbb P}}
+\newcommand{\KL}{D_{\mathrm{KL}}}
+\newcommand{\W}{\mathsf W}
+\newcommand{\Sg}{\mathsf S}
+\newcommand{\one}{\mathbf 1}
+% Note. For the workshop paper template, both \title{} and \workshoptitle{} are required, with the former indicating the paper title shown in the title and the latter indicating the workshop title displayed in the footnote. 
+\title{Learning Discrete Adversarial Distributions for Robust Machine Learning}
+
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to break the
+% lines. Using \AND forces a line break at that point. So, if LaTeX puts 3 of 4
+% authors names on the first line, and the last on the second line, try using
+% \AND instead of \And before the third author name.
+
+
+\author{ }
+  % examples of more authors
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \AND
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+
+
+
+\begin{document}
+
+
+\maketitle
+
+
+\begin{abstract}
+  Training neural networks against discrete perturbations is difficult because each example can have an enormous number of possible changes, and the harmful combinations shift as the network learns. We study whether a Generative Flow Network can generate perturbations with the probabilities specified by a distributionally robust training objective. The generator shares what it learns across examples and is updated alongside the classifier. We evaluate its effect on robust training, sampling accuracy, and total computation using controlled classification tasks and adverse channel masks in an image classifier, with discrete sampling methods as baselines.
+\end{abstract}
+
+
+
+\section{Introduction}
+
+A classifier can make an incorrect prediction after a small change to its input. For example, replacing a few words can change the predicted sentiment of a review, even when a reader would assign the same sentiment. Robust training exposes the classifier to such changes
+during learning. Examples include word-substitution training
+\citep{ivgi2021achieving} and adversarial changes to the internal
+units of a neural network \citep{park2018adversarialdropout}.
+This project studies a particular robust training problem: learn a predictor against a distribution of harmful, discrete perturbations, while penalizing how far those perturbations depart from the observations. The computational task is to generate perturbations with the probabilities prescribed by this optimization problem.
+
+The goal is to develop and evaluate a neural sampler that constructs a perturbation
+through successive discrete choices. A sampler is an algorithm that produces random
+outputs according to a specified probability distribution. The proposed sampler is a
+\emph{generative flow network} (GFlowNet). The central research question is whether training and reusing this sampler reduces the total computation needed to learn the robust predictor. 
+
+
+\section{Problem formulation}
+\label{sec:formulation}
+
+Let $\Xi\subset\R^m$ be a finite set of example vectors containing the $N$ observations $\hat z_1,\ldots,\hat z_N$ and their possible perturbations. An example vector can represent an input together with its label. Let $\theta\in\Theta\subseteq\R^p$ be the parameters of a predictor, and let $f(\theta,z)$ be its loss on example $z$. The empirical distribution $\hP=N^{-1}\sum_{i=1}^N\delta_{\hat z_i}$ assigns mass $1/N$ to every observed example, where $\delta_{\hat z_i}$ denotes a distribution concentrated at $\hat z_i$. Empirical risk minimization (ERM) solves
+\begin{equation}
+\label{eq:erm}
+\min_{\theta\in\Theta}\;\frac1N\sum_{i=1}^N f(\theta,\hat z_i)
+=\min_{\theta\in\Theta}\E_{Z\sim\hP}[f(\theta,Z)].
+\end{equation}
+Here $\E$ denotes an average weighted by the stated distribution. When the data omit rare but plausible changes to an input, ERM can overfit the observed examples: the predictor fits them closely and performs poorly on those changes.
+
+\begin{definition}[Wasserstein and entropy-regularized transport]
+\label{def:transport}
+For distributions $\mathbb P,\mathbb Q$ on $\Xi$, let $\Gamma(\mathbb Q,\mathbb P)$ be the set of joint distributions $\gamma$ of $(\hat Z,Z)$ with $\hat Z\sim\mathbb Q$ and $Z\sim\mathbb P$. Such a distribution $\gamma$ is called a \emph{coupling} or \emph{transport plan}. The Wasserstein distance of order $2$ is
+\begin{equation}
+\label{eq:wasserstein}
+\W(\mathbb P,\mathbb Q)
+:=\left(\inf_{\gamma\in\Gamma(\mathbb Q,\mathbb P)}
+\E_{(\hat Z,Z)\sim\gamma}\bigl[\|\hat Z-Z\|_2^2\bigr]\right)^{1/2}.
+\end{equation}
+Fix a reference distribution $\nu$ with $\nu(z)>0$ for every $z\in\Xi$ and a number $\varepsilon>0$. The entropy-regularized transport cost is
+\begin{equation}
+\label{eq:sinkhorn}
+\Sg_\varepsilon(\mathbb P,\mathbb Q)
+:=\inf_{\gamma\in\Gamma(\mathbb Q,\mathbb P)}
+\left\{\E_{(\hat Z,Z)\sim\gamma}\bigl[\|\hat Z-Z\|_2^2\bigr]
++\varepsilon\KL(\gamma\|\mathbb Q\otimes\nu)\right\}.
+\end{equation}
+Here $\mathbb Q\otimes\nu$ is the joint distribution under which $\hat Z\sim\mathbb Q$ and $Z\sim\nu$ independently. For distributions $\mathbb A,\mathbb B$ on the same finite set, the Kullback--Leibler divergence is
+\[
+\KL(\mathbb A\|\mathbb B)
+=\E_{U\sim\mathbb A}\left[\log\frac{\mathbb A(U)}{\mathbb B(U)}\right].
+\]
+The divergence is infinite if $\mathbb A$ assigns positive probability to a point where $\mathbb B$ assigns zero probability. The quantity $\Sg_\varepsilon$ is the fixed-reference entropy-regularized transport cost, often called a Sinkhorn distance~\citep{wang2023sinkhorn}.
+\end{definition}
+
+Let $\mathcal P(\Xi)$ denote all probability distributions on $\Xi$. A constrained Wasserstein DRO problem permits any distribution within a specified squared distance $\rho\ge0$ from the empirical distribution:
+\begin{equation}
+\label{eq:constrained}
+\min_{\theta\in\Theta}\;
+\max_{\substack{\mathbb P\in\mathcal P(\Xi)\\
+\W(\mathbb P,\hP)^2\le\rho}}
+\E_{Z\sim\mathbb P}[f(\theta,Z)].
+\end{equation}
+The penalized formulation instead charges $\lambda>0$ for moving probability away from the observations:
+\begin{equation}
+\label{eq:penalized}
+\min_{\theta\in\Theta}\;
+\max_{\mathbb P\in\mathcal P(\Xi)}
+\left\{\E_{Z\sim\mathbb P}[f(\theta,Z)]-\lambda\W(\mathbb P,\hP)^2\right\}.
+\end{equation}
+The penalized Wasserstein objective and its conditional adversarial representation appear in \citet[Proposition~1]{sinha2018certifying}. This project studies the positive-entropy version
+\begin{equation}
+\label{eq:main}
+\min_{\theta\in\Theta}F_\varepsilon(\theta),\qquad
+F_\varepsilon(\theta):=
+\max_{\mathbb P\in\mathcal P(\Xi)}
+\left\{\E_{Z\sim\mathbb P}[f(\theta,Z)]
+-\lambda\Sg_\varepsilon(\mathbb P,\hP)\right\}.
+\end{equation}
+The parameter $\lambda$ controls the cost of changing an observation, while $\varepsilon$ controls the additional penalty for concentrating transport probability. Both remain fixed within one training run. The reference distribution $\nu$ is also fixed. When an application prohibits certain changes, we restrict the couplings in \eqref{eq:wasserstein} and \eqref{eq:sinkhorn} to allowed pairs. With this restriction, $\W$ denotes a restricted transport quantity; \eqref{eq:wasserstein} is the usual Wasserstein distance when every pair is allowed.
+
+\section{Motivating applications}
+\label{sec:applications}
+
+\subsection{Sentiment classification under word substitutions}
+\label{sec:text}
+
+\citet[Sections~3 and~5]{ivgi2021achieving} study whether a sentiment classifier remains reliable when words in a movie review are replaced with acceptable alternatives. Their IMDB experiment uses a cased BERT-BASE classifier \citep[Section~3]{devlin2019bert}, with a maximum input length of 480 WordPiece tokens, batch size 48, learning rate $2\times10^{-5}$, and three training epochs \citep[Appendix~A.1]{ivgi2021achieving}. A batch is the group of examples used for one model update; an epoch is one pass through the training data. Their online method repeatedly searches for an attacked review using the current classifier and trains on batches containing equal numbers of clean and attacked reviews \citep[Section~2]{ivgi2021achieving}.
+
+Write $\hat x_i=(\hat x_{i1},\ldots,\hat x_{in_i})$ for a review with $n_i$ word positions and $y_i\in\{0,1\}$ for its sentiment. Let $\mathcal V$ be the finite vocabulary of original and replacement words, let $v=|\mathcal V|$, and let $n_{\max}$ be the longest review in the dataset. To represent these word sequences as the vectors used in Section~\ref{sec:formulation}, define $e(x,y)\in\R^m$ for $(x,y)\in\bigcup_{n=1}^{n_{\max}}(\mathcal V^n\times\{0,1\})$: pad $x$ to $n_{\max}$ positions with a special symbol outside $\mathcal V$, concatenate the one-hot vector of each position and the one-hot vector of $y$, and divide the result by $\sqrt2$. A one-hot vector has one entry equal to one and all others zero. Thus $m=n_{\max}(v+1)+2$. The example vector is $\hat z_i=e(\hat x_i,y_i)$, and the common support is $\Xi=\{e(x,y):n\in\{1,\ldots,n_{\max}\},\ x\in\mathcal V^n,\ y\in\{0,1\}\}$, with $|\Xi|=2\sum_{n=1}^{n_{\max}}v^n$.
+
+At position $j$, let $C_{ij}$ contain the distinct alternative words admitted by the paper's filters, computed from the original review and held fixed when substitutions are combined \citep[Section~5.2 and Appendix~A.2]{ivgi2021achieving}. Write $r_{ij}=|C_{ij}|$ and let $D_i=\lceil0.1n_i\rceil$ be the maximum number of replacements, where $\lceil\cdot\rceil$ rounds up. The allowed example vectors for this review are
+\begin{equation}
+\label{eq:text-support}
+\Xi(\hat z_i)=\left\{e(x,y_i):x\in\mathcal V^{n_i},\
+x_j\in\{\hat x_{ij}\}\cup C_{ij}\ (j=1,\ldots,n_i),\
+\sum_{j=1}^{n_i}\one\{x_j\ne\hat x_{ij}\}\le D_i\right\},
+\end{equation}
+where $\one\{A\}$ equals one when $A$ holds and zero otherwise. The label and number of word positions remain fixed. Choosing a set $J$ of replaced positions gives $\prod_{j\in J}r_{ij}$ reviews, so the exact number allowed by these fixed lists is
+\begin{equation}
+\label{eq:text-count}
+|\Xi(\hat z_i)|
+=\sum_{\substack{J\subseteq\{1,\ldots,n_i\}\\|J|\le D_i}}
+\prod_{j\in J}r_{ij}.
+\end{equation}
+The empty product is one and counts the unchanged review. This count can be enormous even though an individual review and its candidate lists are available. The paper's Table~1 estimates an IMDB attack space of $2.27\times10^{64}$ examples; each review has its own count \eqref{eq:text-count}. Its filters assess single-word replacements, so preservation of sentiment by every combination remains an application assumption.
+
+For $z=e(x,y_i)\in\Xi(\hat z_i)$, the squared Euclidean distance $\|\hat z_i-z\|_2^2$ equals the number of replaced words. Restrict transport from $\hat z_i$ to the set \eqref{eq:text-support}, as specified after \eqref{eq:main}, and use the uniform reference $\nu(z)=1/|\Xi|$. If $p_\theta(y\mid x)>0$ is the classifier's probability for label $y$, use loss $f(\theta,e(x,y))=-\log p_\theta(y\mid x)$. These choices define the proposed robust learning problem; the data, word filters, and classifier configuration come from \citet{ivgi2021achieving}.
+
+\subsection{Any other idea you might have}
+\label{sec:another}
+\par\vspace{1.5\baselineskip}
+
+\section{From robust learning to a sampling problem}
+\label{sec:sampling}
+
+For an observation $\hat z$ and a predictor $\theta$, define the positive weight of an allowed perturbation $z\in\Xi(\hat z)$ by
+\begin{equation}
+\label{eq:reward}
+R_\theta(z\mid\hat z)
+=\nu(z)\exp\left(
+\frac{f(\theta,z)-\lambda\|\hat z-z\|_2^2}
+{\lambda\varepsilon}\right),\qquad
+\mathcal Z_\theta(\hat z)
+=\sum_{z\in\Xi(\hat z)}R_\theta(z\mid\hat z).
+\end{equation}
+Here $\Xi(\hat z)=\Xi$ if all changes are allowed. The sum $\mathcal Z_\theta(\hat z)$ is the \emph{normalizing constant}: dividing the weights by it produces probabilities. The maximizing conditional distribution in \eqref{eq:main} is
+\begin{equation}
+\label{eq:gibbs}
+\mathbb P^\star_\varepsilon(z\mid\hat z,\theta)
+=\frac{R_\theta(z\mid\hat z)}{\mathcal Z_\theta(\hat z)},
+\qquad z\in\Xi(\hat z).
+\end{equation}
+This is a Gibbs distribution. It follows by optimizing the conditional probabilities of the transport plan; the finite-set calculation is the entropy variational identity of \citet[Lemma~EC.2]{wang2023sinkhorn}. A closely related conditional distribution appears in \citet[Proposition~3.1 and Appendix~C.1, Equation~(29)]{xu2025gradient}. The coefficient $\lambda\varepsilon$ arises because $\lambda$ multiplies the entire Sinkhorn cost in \eqref{eq:main}.
+
+The robust objective and its gradient can be written as
+\begin{equation}
+\label{eq:gradient}
+F_\varepsilon(\theta)
+=\frac{\lambda\varepsilon}{N}\sum_{i=1}^N
+\log\mathcal Z_\theta(\hat z_i),\qquad
+\nabla_\theta F_\varepsilon(\theta)
+=\frac1N\sum_{i=1}^N
+\sum_{z\in\Xi(\hat z_i)}
+\mathbb P^\star_\varepsilon(z\mid\hat z_i,\theta)
+\nabla_\theta f(\theta,z).
+\end{equation}
+The gradient $\nabla_\theta f$ is the vector of derivatives with respect to the predictor's parameters. The first average is over observed examples; the second is over perturbations of each example. Thus robust training needs samples from \eqref{eq:gibbs} at many observed examples and successive predictor values. Computing $\mathcal Z_\theta(\hat z_i)$ directly requires evaluating every allowed perturbation.
+
+\subsection{Existing methods and the remaining computational question}
+
+Enumeration gives exact probabilities and gradients when $|\Xi(\hat z)|$ is small. If the loss and squared Euclidean change cost separate across coordinates, the conditional distribution can instead be sampled coordinate by coordinate. Another baseline draws independent examples from an easy distribution $q_0(z\mid\hat z)$, evaluates $R_\theta(z\mid\hat z)/q_0(z\mid\hat z)$, and uses these weights to estimate the gradient. This is \emph{importance sampling}; it can be inaccurate if a few draws carry most of the weight \citep[Section~2]{agapiou2017importance}.
+
+Markov chain Monte Carlo (MCMC) starts from a complete perturbation and repeatedly proposes a modification, such as changing one word or several binary entries. An acceptance rule based on ratios of the weights in \eqref{eq:reward} makes its target distribution \eqref{eq:gibbs}; the unknown normalizing constant cancels. Its efficiency depends on how quickly these moves reach all groups of perturbations with substantial probability. Retaining the chain's current state across predictor updates can reduce this cost. Informed local proposals use ratios of neighboring probabilities \citep[Section~2]{zanella2020informed}; gradient-informed proposals are another strong discrete baseline \citep[Theorem~1]{grathwohl2021oops}.
+
+\citet[Proposition~3.1]{xu2025gradient} also use conditional adversarial sampling to optimize an entropy-regularized transport objective. Their implementations evolve continuous perturbed inputs. The present problem requires samples that obey discrete replacement or mask rules. The comparison is whether learning a construction policy lowers the \emph{total} cost of estimating \eqref{eq:gradient}, including learning the policy and adapting it when $\theta$ changes. A large support alone does not establish a computational advantage: simple factorizations or effective MCMC moves can already make sampling inexpensive.
+
+\section{Proposed method: learning to construct perturbations}
+\label{sec:method}
+
+Let $\omega$ denote the parameters of a neural sampler. Given an observation $\hat z$, it starts with no perturbation choices made. At step $j$, it assigns probabilities to the allowed next choices using $\hat z$ and the preceding choices $a_1,\ldots,a_{j-1}$. It samples one choice and continues until a complete example $z$ has been constructed. A fixed choice order gives each completed example one construction path, whose probability is
+\begin{equation}
+\label{eq:policy}
+\mathbb P_\omega(z\mid\hat z)
+=\prod_{j=1}^{L(\hat z)}
+p_{\omega,j}(a_j\mid\hat z,a_1,\ldots,a_{j-1}).
+\end{equation}
+Here $L(\hat z)$ is the number of choices, and $p_{\omega,j}$ is a normalized probability distribution over the choices permitted at step $j$. For a review, the state records the words already chosen and the number replaced, so it can enforce the budget in \eqref{eq:text-support}. This sequential construction is a fixed-order GFlowNet.
+
+The target's unnormalized weights $R_\theta$ are available from \eqref{eq:reward}, even when their sum is too expensive to evaluate. A second network output $b_\omega(\hat z)$ estimates $\log\mathcal Z_\theta(\hat z)$ at the current predictor. For generated examples, minimize the squared \emph{trajectory-balance} residual
+\begin{equation}
+\label{eq:tb}
+\left[b_\omega(\hat z)+\log\mathbb P_\omega(z\mid\hat z)
+-\log R_\theta(z\mid\hat z)\right]^2.
+\end{equation}
+Every quantity in this residual is computable from one generated example. If it equals zero for every allowed example, summing the identity $e^{b_\omega(\hat z)}\mathbb P_\omega(z\mid\hat z)=R_\theta(z\mid\hat z)$ shows that $\mathbb P_\omega$ equals \eqref{eq:gibbs}. This is the fixed-order case of \citet[Equation~(16) and Proposition~1(b)]{malkin2022trajectory}. Conditional GFlowNets are established in \citet[Section~4.4]{bengio2023found}; the research question here concerns their cost and accuracy for changing robust-learning targets.
+
+The same sampler parameters are used for different observations. As predictor training changes $\theta$, the sampler retains its parameters and receives further updates using newly evaluated weights $R_\theta$. Its generated examples then estimate the gradient in \eqref{eq:gradient} by averaging $\nabla_\theta f(\theta,z)$ over sampled perturbations and observations. The transport parameters $\lambda$ and $\varepsilon$ remain fixed within a run. Both the initial sampler training and its subsequent updates count toward computational cost.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Controlled classification with binary measurements}
+\label{sec:synthetic}
+
+The first experiment permits exact reference calculations on small instances while varying the number of choices and their dependence. Let $x,y\in\{-1,1\}^d$, where $x$ has $d$ binary measurements and $y$ has $d$ binary outcomes, and take the example vector $z=(x,y)/(2\sqrt d)$. Thus $\Xi=\{(x,y)/(2\sqrt d):x,y\in\{-1,1\}^d\}$ has $4^d$ elements. An observation $\hat z=(\hat x,\hat y)/(2\sqrt d)$ may be perturbed only in its measurements, so $\Xi(\hat z)=\{(x,\hat y)/(2\sqrt d):x\in\{-1,1\}^d\}$ has $2^d$ elements. The squared Euclidean distance $\|\hat z-z\|_2^2$ equals the fraction of changed measurements when $z\in\Xi(\hat z)$.
+
+Let $A\in\{-1,0,1\}^{d\times d}$ be a fixed symmetric matrix with zero diagonal and four nonzero entries in each row. Its nonzero entries specify which other measurements affect each outcome. With $\sigma(a)=1/(1+e^{-a})$, interaction strength $\gamma\ge0$, and predictor parameters $\theta\in[-2,2]^d$, set
+\[
+u_j(x)=x_j+\frac{\gamma}{2}\sum_{k=1}^d A_{jk}x_k,\qquad
+f\bigl(\theta,(x,y)/(2\sqrt d)\bigr)
+=\frac1d\sum_{j=1}^d
+\log\bigl(1+\exp[-y_j\theta_j u_j(x)]\bigr).
+\]
+This is the average binary classification loss for probabilities
+$\mathbb P_\theta(y_j=1\mid x)=\sigma(\theta_j u_j(x))$.
+Generate $N=64$ clean inputs uniformly from $\{-1,1\}^d$ and draw each clean label with probability $\sigma(u_j(\hat x_i))$ of being $1$; generate an independent test set by the same rule. Use the uniform reference $\nu$ on $\Xi$. At $\gamma=0$, the loss and squared Euclidean change cost separate across measurements, so exact coordinatewise sampling provides a baseline. At positive $\gamma$, neighboring measurements interact.
+
+Begin with $d\in\{8,12,16\}$, $\gamma\in\{0,0.5,1,2\}$, $\lambda=1$, and $d\lambda\varepsilon\in\{0.1,0.5,1\}$; extend selected comparisons to larger $d$. Enumerate all $2^d$ allowed inputs at small $d$ to obtain exact probabilities and gradients. Compare the GFlowNet with exact coordinatewise sampling when $\gamma=0$, importance sampling, and discrete MCMC with individual and joint measurement updates. Give all methods the same predictor sequence and compare fresh starts with reuse across predictor updates. Report gradient error against total wall-clock time and loss evaluations, including generator training; then compare the predictors obtained from robust training on the small instances. Increasing $d$, $\gamma$, and the size of predictor updates reveals when each method is useful.
+
+\subsection{Proposed application}
+
+A second experiment can use the IMDB word-substitution setting of \citet{ivgi2021achieving}, the channel-mask setting of \citet{liu2023gflowout}, or any other application you propose. This part is open-ended.
+
+\section{Research questions}
+
+\begin{itemize}
+\item When does a GFlowNet estimate the robust gradient more accurately per unit of total computation than importance sampling or discrete MCMC?
+\item How much computation is saved by sharing one sampler across observations and updating it as the predictor changes?
+\item Does more accurate sampling improve robust prediction on the chosen application?
+\end{itemize}
+
+
+
+
+
+
+\medskip
+
+
+
+\bibliographystyle{plainnat}
+\bibliography{ref}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\appendix
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\newpage
+% \input{checklist.tex}
+
+
+\end{document}
