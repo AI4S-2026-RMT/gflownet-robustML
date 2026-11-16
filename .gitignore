@@ -17,8 +17,10 @@ htmlcov/
 outputs/
 multirun/
 
-# local-only notes (plans, scratch)
+# local-only notes (plans, scratch, agent/handoff guides)
 docs/local/
+CLAUDE.md
+AGENTS.md
 
 # OS / editor
 .DS_Store
