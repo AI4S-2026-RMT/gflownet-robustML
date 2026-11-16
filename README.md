@@ -54,5 +54,6 @@ dirty flag, Python/platform). Both directories are gitignored.
 src/gflownet_robustml/   library code (cli.py = hydra entry point)
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
-docs/                    documentation; docs/overleaf holds the paper source
+docs/                    documentation; docs/spec_6_1.md is the experiment spec,
+                         docs/overleaf holds the paper source
 ```
