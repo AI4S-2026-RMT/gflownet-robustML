@@ -47,6 +47,14 @@ class Problem(Protocol):
         ...
 
     @property
+    def observation_features(self) -> Array:
+        """Real-valued description of each observation (inputs and labels), ``(N, F)``.
+
+        What a learned sampler conditions on; the same row identifies the same observation.
+        """
+        ...
+
+    @property
     def separable(self) -> bool:
         """True if ``log_weight`` is a sum of independent per-choice terms (exact coordinatewise
         sampling is then valid). For the binary problem this holds iff ``gamma == 0``."""

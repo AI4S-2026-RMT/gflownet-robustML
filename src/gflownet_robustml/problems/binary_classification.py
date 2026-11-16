@@ -166,6 +166,11 @@ class BinaryClassificationProblem:
         return self.x_hat
 
     @property
+    def observation_features(self) -> Array:
+        """Clean measurements and labels, concatenated: shape ``(N, 2d)`` with entries +-1."""
+        return np.concatenate([self.x_hat, self.y], axis=1).astype(np.float64)
+
+    @property
     def separable(self) -> bool:
         return self.gamma == 0
 

@@ -1,0 +1,137 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+from hydra import compose, initialize_config_dir
+from hydra.core.global_hydra import GlobalHydra
+from hydra.utils import instantiate
+
+from gflownet_robustml.metrics import CostTracker, CountingProblem, gradient_errors
+from gflownet_robustml.problems import BinaryClassificationProblem
+from gflownet_robustml.problems.binary_classification import encode_inputs
+from gflownet_robustml.reference import conditional_distribution, enumerate_reference
+from gflownet_robustml.samplers import GFlowNetSampler, estimate_gradients
+
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
+
+
+def setup(d: int = 5, n: int = 3, gamma: float = 1.0, tau: float = 0.6, seed: int = 0):
+    problem = BinaryClassificationProblem.generate(d=d, n=n, gamma=gamma, tau=tau, seed=seed)
+    counting = CountingProblem(problem, CostTracker())
+    theta = np.random.default_rng(seed).uniform(-1.5, 1.5, size=d)
+    return problem, counting, theta
+
+
+def total_variation(sampler: GFlowNetSampler, problem, theta: np.ndarray, i: int) -> float:
+    exact = conditional_distribution(problem, theta, i)
+    obs = np.full(len(exact.perturbations), i)
+    policy = np.exp(sampler.log_probability(obs, exact.perturbations))
+    return 0.5 * float(np.abs(policy - exact.probabilities).sum())
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"hidden": []},
+        {"hidden": [0]},
+        {"learning_rate": 0.0},
+        {"batch_size": 0},
+        {"grad_clip": 0.0},
+        {"exploration": 1.0},
+        {"exploration": -0.1},
+    ],
+)
+def test_rejects_invalid_parameters(kwargs: dict) -> None:
+    _, counting, _ = setup()
+    with pytest.raises(ValueError):
+        GFlowNetSampler(counting, np.random.default_rng(0), **kwargs)
+
+
+def test_policy_is_a_normalized_distribution_over_all_perturbations() -> None:
+    # Autoregressive construction: the probabilities of all 2^d completed perturbations sum to
+    # one for any weights, including an untrained network.
+    problem, counting, _ = setup()
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0))
+    x = problem.perturbations(0)
+    for i in range(problem.num_observations):
+        total = np.exp(sampler.log_probability(np.full(len(x), i), x)).sum()
+        assert total == pytest.approx(1.0, abs=1e-5)
+
+
+def test_samples_come_from_the_untempered_policy() -> None:
+    # Even with heavy exploration configured for training, sampling follows the policy itself.
+    problem, counting, theta = setup(n=1)
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0), exploration=0.5)
+    samples = sampler.sample(theta, 100_000)
+    assert samples.x.shape == (1, 100_000, problem.d)
+    assert set(np.unique(samples.x)) <= {-1, 1}
+    x = problem.perturbations(0)
+    policy = np.exp(sampler.log_probability(np.zeros(len(x), dtype=int), x))
+    empirical = np.bincount(encode_inputs(samples.x[0]), minlength=2**problem.d) / 100_000
+    assert 0.5 * np.abs(empirical - policy[np.argsort(encode_inputs(x))]).sum() < 0.02
+
+
+def test_training_matches_the_exact_distribution_and_gradients() -> None:
+    problem, counting, theta = setup(n=3)
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0))
+    initial = np.mean([total_variation(sampler, problem, theta, i) for i in range(3)])
+    assert initial > 0.5
+    for _ in range(1500):
+        sampler.update(theta)
+    trained = [total_variation(sampler, problem, theta, i) for i in range(3)]
+    assert max(trained) < 0.05
+    exact = enumerate_reference(problem, theta).gradients
+    estimate = estimate_gradients(counting, theta, sampler.sample(theta, 20_000))
+    assert gradient_errors(estimate, exact).per_observation < 0.1
+
+
+def test_training_stays_finite_for_extremely_sharp_targets() -> None:
+    _, counting, theta = setup(tau=0.001)  # log-weights in the thousands
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0))
+    for _ in range(50):
+        sampler.update(theta)
+    assert np.isfinite(sampler.last_loss)
+    assert np.isfinite(sampler.log_probability(np.zeros(1, dtype=int), counting.clean_inputs[:1]))
+
+
+def test_cost_accounting() -> None:
+    _, counting, theta = setup(n=3)
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0), batch_size=16, steps_per_update=3)
+    snapshot = counting.tracker.snapshot
+    assert snapshot().loss_evaluations == 0  # construction is free
+    sampler.update(theta)  # clean-input offsets (N) + 3 training batches
+    assert snapshot().loss_evaluations == 3 + 3 * 16
+    sampler.update(theta)  # same predictor: offsets are reused
+    assert snapshot().loss_evaluations == 3 + 6 * 16
+    sampler.update(theta + 0.1)  # new predictor: offsets recomputed, training continues
+    assert snapshot().loss_evaluations == 2 * 3 + 9 * 16
+    sampler.sample(theta, 1000)  # sampling evaluates no losses
+    assert snapshot().loss_evaluations == 2 * 3 + 9 * 16
+    assert snapshot().gradient_evaluations == 0
+
+
+def test_reproducible_for_a_fixed_seed_and_leaves_global_torch_state_alone() -> None:
+    _, counting, theta = setup()
+    state = torch.get_rng_state()
+    runs = []
+    for seed in (4, 4, 5):
+        sampler = GFlowNetSampler(counting, np.random.default_rng(seed), batch_size=16)
+        for _ in range(10):
+            sampler.update(theta)
+        runs.append(sampler.sample(theta, 50).x)
+    assert torch.equal(state, torch.get_rng_state())
+    np.testing.assert_array_equal(runs[0], runs[1])
+    assert not np.array_equal(runs[0], runs[2])
+
+
+def test_hydra_config_instantiates_sampler_with_overridden_hidden_layers() -> None:
+    GlobalHydra.instance().clear()
+    with initialize_config_dir(config_dir=str(CONFIG_DIR), version_base="1.3"):
+        cfg = compose(config_name="config", overrides=["+sampler=gflownet", "sampler.hidden=[32]"])
+    _, counting, theta = setup()
+    sampler = instantiate(cfg.sampler, problem=counting, rng=np.random.default_rng(0))
+    assert isinstance(sampler, GFlowNetSampler)
+    sampler.update(theta)
+    n_linear = sum(isinstance(m, torch.nn.Linear) for m in sampler._policy.modules())
+    assert n_linear == 2  # one hidden layer plus the output layer

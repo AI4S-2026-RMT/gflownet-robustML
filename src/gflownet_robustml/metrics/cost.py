@@ -106,6 +106,10 @@ class CountingProblem:
         return self._problem.clean_inputs
 
     @property
+    def observation_features(self) -> Array:
+        return self._problem.observation_features
+
+    @property
     def separable(self) -> bool:
         return self._problem.separable
 
