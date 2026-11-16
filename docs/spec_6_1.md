@@ -131,7 +131,7 @@ against a high-accuracy proxy or differences between methods; decided when we ge
 
 | Open point | Resolution |
 | --- | --- |
-| Graph family for $A$ | A fixed symmetric signed 4-regular graph generated from the seed. Exact family (random regular vs. relabeled ring) is a config choice; to be fixed in the problem commit and documented there. |
+| Graph family for $A$ | Support: a **uniformly random simple 4-regular graph** on $d$ labeled vertices (pairing model with rejection, exactly uniform), plus an independent uniform $\pm1$ sign per edge. |
 | What "joint" MCMC updates are | Mixture of single-bit and multi-bit flips with a symmetric proposal; the multi-bit size and mixing weight are config values. |
 | Predictor sequence for part B | Not specified. Planned: a deterministic path of gradient steps on $F_\varepsilon$ (or a perturbation path with controlled step size), so "size of predictor updates" is a config knob. |
 | Metric to compare trained predictors (part C) | Not specified. Planned: clean test loss and worst-case/robust test loss under the same perturbation model, plus the final $F_\varepsilon$. |

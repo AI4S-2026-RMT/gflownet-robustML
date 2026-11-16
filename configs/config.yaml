@@ -1,7 +1,8 @@
-# Root hydra config. Later commits add config groups (problem, sampler, classifier,
-# experiment) to this defaults list.
+# Root hydra config. Later commits add config groups (sampler, classifier, experiment)
+# to this defaults list.
 defaults:
   - hydra: default
+  - problem: binary_classification
   - _self_
 
 # Name of the experiment; used in the output directory.
