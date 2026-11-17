@@ -39,6 +39,24 @@ Each run writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`), inc
 `.hydra/` snapshot of the config and a `metadata.json` (resolved config, seed, git commit and
 dirty flag, Python/platform). Both directories are gitignored.
 
+The Section 6.1 runners support fixed-predictor comparisons, common predictor
+sequences with fresh starts versus reuse, robust training, and a separable scaling
+control. Start with `uv run gflownet-robustml +experiment=smoke`.
+See [the experimental protocol](docs/experiments_6_1.md) for full commands,
+cost-accounting rules, configurations and interpretation limits.
+The first completed study is described in [the results report](docs/results_6_1.md).
+
+Explore the saved results and run small experiments in the
+[interactive notebook](notebooks/section61_explorer.ipynb):
+
+```sh
+uv run --group notebook jupyter lab notebooks/section61_explorer.ipynb
+```
+
+Run all notebook cells to activate the controls. New experiments start only when
+you press the Run button and are saved separately under `outputs/section61/notebook/live/`.
+Notebook dependencies are optional; the ordinary environment and CI use the default groups.
+
 ## Checks
 
 - **Git hooks** (pre-commit): whitespace/yaml/toml hygiene, `uv.lock` freshness, ruff

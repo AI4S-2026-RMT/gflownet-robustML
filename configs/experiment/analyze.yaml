@@ -1,0 +1,7 @@
+# @package _global_
+name: section61-analysis
+experiment:
+  _target_: gflownet_robustml.experiments.analysis.run_analysis
+  source: outputs/section61/fixed-grid
+  sequence_source: outputs/section61/sequence
+  training_source: outputs/section61/training

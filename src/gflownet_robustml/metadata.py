@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import subprocess
 import sys
+import zipfile
 from datetime import UTC, datetime
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -45,6 +47,13 @@ def collect_metadata(cfg: DictConfig) -> dict[str, Any]:
             "python": sys.version.split()[0],
             "platform": platform.platform(),
             "package_version": importlib_metadata.version("gflownet-robustml"),
+            "dependencies": {
+                name: importlib_metadata.version(name) for name in ("numpy", "scipy", "torch")
+            },
+            "thread_environment": {
+                name: os.environ.get(name)
+                for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
+            },
         },
     }
 
@@ -54,4 +63,13 @@ def write_metadata(cfg: DictConfig, output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / METADATA_FILENAME
     path.write_text(json.dumps(collect_metadata(cfg), indent=2, default=str) + "\n")
+    # A dirty git hash alone cannot reproduce a run. Preserve the actual code/config inputs,
+    # including untracked implementation files, without copying generated outputs or secrets.
+    root = Path(__file__).resolve().parents[2]
+    with zipfile.ZipFile(output_dir / "source.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        files = [*root.glob("src/**/*.py"), *root.glob("configs/**/*.yaml")]
+        files += [root / "pyproject.toml", root / "uv.lock", root / "docs/spec_6_1.md"]
+        for source in sorted(files):
+            if source.is_file():
+                archive.write(source, source.relative_to(root))
     return path

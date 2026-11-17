@@ -13,6 +13,7 @@ from pathlib import Path
 
 import hydra
 from hydra.core.hydra_config import HydraConfig
+from hydra.utils import get_method
 from omegaconf import DictConfig
 
 from gflownet_robustml.metadata import write_metadata
@@ -27,10 +28,12 @@ CONFIG_PATH = str(Path(__file__).resolve().parents[2] / "configs")
 def run(cfg: DictConfig, output_dir: Path) -> None:
     """Run one configured job, writing its results into `output_dir`.
 
-    For now this only records metadata; experiments are added in later commits.
+    Without an experiment group this records metadata only.
     """
     path = write_metadata(cfg, output_dir)
     log.info("Wrote run metadata to %s", path)
+    if "experiment" in cfg:
+        get_method(str(cfg.experiment._target_))(cfg, output_dir)
 
 
 @hydra.main(version_base="1.3", config_path=CONFIG_PATH, config_name="config")

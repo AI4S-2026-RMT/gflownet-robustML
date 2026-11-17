@@ -133,14 +133,15 @@ against a high-accuracy proxy or differences between methods; decided when we ge
 | --- | --- |
 | Graph family for $A$ | Support: a **uniformly random simple 4-regular graph** on $d$ labeled vertices (pairing model with rejection, exactly uniform), plus an independent uniform $\pm1$ sign per edge. |
 | What "joint" MCMC updates are | Mixture of single-bit and multi-bit flips with a symmetric proposal; the multi-bit size and mixing weight are config values. |
-| Predictor sequence for part B | Not specified. Planned: a deterministic path of gradient steps on $F_\varepsilon$ (or a perturbation path with controlled step size), so "size of predictor updates" is a config knob. |
-| Metric to compare trained predictors (part C) | Not specified. Planned: clean test loss and worst-case/robust test loss under the same perturbation model, plus the final $F_\varepsilon$. |
+| Predictor sequence for part B | Projected exact-gradient steps on $F_\varepsilon$, generated once for every method. Step size is a config knob; actual displacements are logged. |
+| Metric to compare trained predictors (part C) | Clean test loss, exact entropy-regularized train/test $F_\varepsilon$, adversarial expected test loss, and projected-gradient norm. These are not hard worst-case certificates. |
 | Budget definition for equal-cost comparison | One loss evaluation = one evaluation of $f$ on one full input. A single shared counter charges every method. |
-| Larger $d$ reference | Decided when part D is implemented. |
+| Larger $d$ reference | Exact coordinatewise two-point sums for the $\gamma=0$ scaling control. A validated reference for larger interacting problems remains open. |
 
 ## 8. Where this is implemented
 
 Tracked in the commit plan; the modules (package `gflownet_robustml`) are: `problems/`
-(sections 2, 3), `reference/` (exact enumeration), `metrics/` (errors and cost), `samplers/`
-(section 4), `training/` (parts B and C), `analysis/` (plots and reports), configured by the hydra
-groups in `configs/`.
+(sections 2, 3), `reference/` (exact enumeration and the separable reference), `metrics/` (errors and
+cost), `samplers/` (section 4), and `experiments/` (fixed-predictor, sequence, robust-training and
+analysis runners), configured by the hydra groups in `configs/`. See
+[the experimental protocol](experiments_6_1.md) for concrete budgets, commands and limitations.
