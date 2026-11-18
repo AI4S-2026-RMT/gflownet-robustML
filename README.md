@@ -71,6 +71,22 @@ counted separately. A checkpoint's cost is the setup/training prefix plus one gr
 exact reference and error computations are never charged. Gradients here are analytic for a toy
 model, so wall-clock times do not represent neural-network backpropagation costs.
 
+## Analysing results
+
+```sh
+uv run gflownet-robustml-report multirun/study/<date>/<time> reports/study
+# optional: --error error_per_observation   --target 0.1 --target 0.03
+```
+
+Reads every `metrics.csv` below the first folder and writes, into the second: `curves.csv`
+(median over seeds with min/max), `cost_to_target.csv` (cheapest checkpoint reaching a given
+relative error), and for each dimension `error_vs_loss_evaluations_d<d>.png` and
+`error_vs_seconds_d<d>.png` (panels: gamma by tau; lines: methods; bands: seed range).
+Caveats: errors are against the exact enumeration; bands are seed ranges over different problem
+instances, not confidence intervals; "cost to target" uses the true error, so it is an oracle
+diagnostic, not a stopping rule. The exact coordinatewise sampler's cost does not depend on the
+sample count, so its curve is vertical in the loss-evaluation plots.
+
 ## Checks
 
 - **Git hooks** (pre-commit): whitespace/yaml/toml hygiene, `uv.lock` freshness, ruff
@@ -84,7 +100,7 @@ model, so wall-clock times do not represent neural-network backpropagation costs
 
 ```
 src/gflownet_robustml/   library code (cli.py = hydra entry point; problems, samplers,
-                         reference, metrics, experiments)
+                         reference, metrics, experiments, analysis)
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 docs/                    documentation; docs/spec_6_1.md is the experiment spec,
