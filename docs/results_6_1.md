@@ -1,13 +1,13 @@
 # Section 6.1: measured results, 18 November 2026
 
 With one output logit per construction step, the GFlowNet's errors are 7-15x
-lower than in the first study (17 November). Used as an importance-sampling
-proposal ("reweighted"), it gives the most accurate fixed-predictor gradients per
-loss evaluation at d=12 and 16 from moderate budgets on. It loses to Metropolis
-MCMC on sharp, coupled targets (tau=0.1, gamma>=1); IS and MCMC win at small
-budgets; uniform IS is as good at d=8; and the GFlowNet loses everywhere on
-wall-clock time for this cheap analytic loss. Reusing the sampler across predictor
-updates helps substantially. On these small convex training problems, every
+lower than in the first study (17 November). As specified in the paper (equally
+weighted draws), it is still 3-4x less accurate than Metropolis MCMC at matched
+loss budgets. Used as an importance-sampling proposal ("reweighted", our
+extension), it is about as accurate as well-configured MCMC per loss evaluation:
+slightly better at tau>=0.5, clearly worse on sharp, coupled targets (tau=0.1,
+gamma>=1). It is about 10x slower per second on this cheap analytic loss. Reusing
+the sampler across predictor updates helps substantially. On these small convex training problems, every
 sampler now produces essentially the exact-gradient predictor, so the training
 study does not separate the samplers.
 
@@ -78,8 +78,10 @@ All methods except IS use 131,072 gradient evaluations at these endpoints.
 The new GFlowNet improves on the old one in all 108 paired cases. The median
 error ratio is 0.15 at d=8 and 0.07 at d=16.
 
-Paired with single-bit MCMC at the endpoints, the reweighted GFlowNet has the
-smaller averaged error in 91 of 108 cases. It wins all 36 cases at tau=1, 33 of
+Paired with single-bit MCMC at the grid endpoints, the reweighted GFlowNet has the
+smaller averaged error in 91 of 108 cases. That comparison uses the grid's declared
+MCMC sample sizes; the matched-budget check below gives MCMC more draws and mostly
+closes the gap. It wins all 36 cases at tau=1, 33 of
 36 at tau=0.5 and 22 of 36 at tau=0.1. The plain GFlowNet wins 38 of 108 on the
 averaged error, but 77 of 108 on the stacked per-observation error. MCMC's
 averaged gradient benefits more from errors cancelling across observations.
@@ -118,19 +120,41 @@ network as proposal. Reweighted GFlowNet rows above 130k use 1,000 and 3,000
 updates. MCMC rows use 0, 256 (263k) and 1,024 (656k) adaptation transitions.
 
 At the smallest budgets the classical methods win. At d=8, uniform IS is about as
-accurate as the reweighted GFlowNet at every matched budget. At d=12 and 16, from
-about 520k loss evaluations, the reweighted GFlowNet is the most accurate method.
-At 260k, MCMC is still slightly better at d=16.
+accurate as the reweighted GFlowNet at every matched budget. Within the grid's
+declared sample sizes, the reweighted GFlowNet is the most accurate method at d=12
+and 16 from about 520k loss evaluations.
 
-**Caveat on MCMC sample size.** After about 64 adaptation transitions, MCMC's
-error is limited by its sample size rather than by burn-in. At d=16, its median
-averaged error is 3.7%, 2.4% and 1.3% at S=128, 512 and 2,048 (64 transitions),
-and still 1.2% after 1,024 transitions. The grid does not test MCMC with more than
-2,048 draws, which could spend the same loss budget on more correlated draws. The
-reweighted GFlowNet's draws are nearly independent: their median effective sample
-size is 86% of S at d=16. Part of its endpoint advantage therefore reflects the
-declared MCMC sample sizes. A matched-budget MCMC with larger S would probably
-narrow the gap, but has not been run.
+**Matched-budget check with more MCMC draws.** After about 64 adaptation
+transitions, MCMC's error is limited by its number of draws rather than by burn-in.
+At d=16, its median averaged error is 3.7%, 2.4% and 1.3% at S=128, 512 and 2,048
+(64 transitions), and still 1.2% after 1,024 transitions. A separate run
+(`configs/experiment/mcmc_budget.yaml`, d=12 and 16, all gamma, tau and seeds)
+therefore lets MCMC and IS spend matched budgets on more draws. MCMC uses 64
+adaptation transitions with S=8,192 (557,568 evaluations) or S=21,504 (1,409,536).
+The GFlowNets are the grid checkpoints at 3,000 and 10,000 updates (S=2,048).
+Median averaged errors:
+
+| d | Budget | Reweighted GFlowNet | GFlowNet | Single-bit MCMC | Joint MCMC | Uniform IS |
+|---|---|---:|---:|---:|---:|---:|
+| 12 | ~0.52M | **0.37%** | 2.57% | 0.56% | 0.54% | 1.33% |
+| 12 | ~1.4M | **0.31%** | 1.18% | 0.36% | 0.37% | 0.70% |
+| 16 | ~0.52M | **0.45%** | 3.23% | 0.71% | 0.59% | 3.91% |
+| 16 | ~1.4M | **0.33%** | 1.71% | 0.46% | 0.35% | 1.87% |
+| 16, tau=0.1, gamma>=1 | ~1.4M | 4.71% | 5.30% | **1.79%** | 2.00% | 6.35% |
+
+The plain GFlowNet's budgets are 384,064 and 1,280,064, and the IS budgets 524,288
+and 1,376,256. Paired against single-bit MCMC with more draws, the reweighted
+GFlowNet has the smaller error in 20-25 of 36 cases per row. It wins most cases
+at tau=1 (9-12 of 12) and few at tau=0.1 (3-7 of 12). On sharp, coupled targets
+(tau=0.1, gamma>=1), MCMC is 1.7-5x more accurate across the four rows. At these budgets MCMC takes 0.5-1.4 s, and the
+GFlowNets 4-14 s.
+
+So, per loss evaluation, the reweighted GFlowNet is roughly on par with
+well-configured MCMC, better on smoother targets and worse on sharp coupled ones.
+The paper's equally weighted GFlowNet is 3-4x less accurate than MCMC at matched
+budgets. The reweighted GFlowNet's draws are nearly independent (median effective
+sample size 86% of S at d=16), while MCMC compensates with many cheap correlated
+draws.
 
 **Wall-clock.** Both GFlowNet variants take 9-14 s at their endpoints, versus
 under 1 s for MCMC and IS. On wall-clock, MCMC is better or comparable in every
@@ -169,8 +193,11 @@ errors there are close to the sampling noise floor.
 Compared with MCMC on the same paths at d=16 and step size 0.5, reweighted reuse
 with 500 updates per target has median final absolute error 1.7e-3 at 581k
 cumulative loss evaluations. Single-bit MCMC with 128 transitions per target has
-4.6e-3 at 593k. MCMC errors on these paths change little with its budget,
-consistent with the sample-size limit above (S=512 for all methods here).
+4.6e-3 at 593k. MCMC errors on these paths change little with its budget, because
+every method draws S=512 per target here. The fixed-predictor check shows MCMC
+gains substantially from more draws at equal cost, so this path comparison
+understates MCMC. It is reliable for fresh versus reuse within a method, not
+between methods.
 
 This study does not ablate sharing one policy across observations against one
 policy per observation. The paper's second research question asks for that
@@ -243,13 +270,14 @@ an architecture; the 30k reweighted values are within seed noise of each other.
 
 ## Answers to the research questions, for Section 6.1
 
-1. **Accuracy per unit of computation.** Per loss evaluation, the reweighted
-   GFlowNet is the most accurate tested method at d=12 and 16 from about 520k
-   loss evaluations, except on sharp, coupled targets (tau=0.1, gamma>=1), where
-   MCMC wins. At d=8, uniform IS is as good. Small budgets favour IS and MCMC. Per
-   second of CPU time on this cheap loss, the GFlowNet never wins. The unweighted
-   GFlowNet, as specified in the paper, is roughly comparable to MCMC: worse on the
-   averaged gradient, better on per-observation gradients.
+1. **Accuracy per unit of computation.** As specified in the paper, the GFlowNet
+   does not beat well-configured MCMC: it is 3-4x less accurate at matched loss
+   budgets. Reweighted by its exact path probabilities (our extension), it is on par
+   with MCMC per loss evaluation, slightly better at tau>=0.5 and 1.7-5x worse on
+   sharp, coupled targets. Small budgets favour IS and MCMC, and uniform IS is as
+   good at d=8. Per second of CPU time on this cheap loss, the GFlowNet never
+   wins. A learned sampler could pay off when each loss evaluation is expensive
+   and the target is smooth enough for the policy to fit.
 2. **Reuse.** Retaining the policy across predictor updates reduces the plain
    GFlowNet's final-target error 1.5-9x at equal cost, most at moderate update budgets. Sharing one
    policy across observations was not separately tested.
@@ -260,8 +288,8 @@ an architecture; the 30k reweighted values are within seed noise of each other.
 
 ## Limitations and next work
 
-- MCMC sample sizes stop at 2,048 per observation. Testing MCMC with larger S at
-  matched loss budgets is the most important fairness check for claim 1.
+- The matched-budget MCMC check covers fixed predictors only. On predictor paths,
+  all methods used S=512 per target, which understates MCMC.
 - MCMC joint moves flip three random bits and are rarely accepted at small tau.
   Graph-neighbourhood moves and chains started at the clean input could strengthen
   the baseline.
@@ -285,6 +313,7 @@ In `outputs/section61-v2/`:
 - `analysis/sequence_paired_final.csv`: paired fresh/reuse errors and costs.
 - `analysis/training_paired_final.csv`: differences from the exact-gradient control.
 - `scaling-analysis/`, `capacity-gflownet/`, `capacity-gflownet_reweighted/`.
+- `mcmc-budget/`: the matched-budget MCMC and IS runs (references copied from the grid).
 - `fixed-grid/ledger.jsonl`, `scaling/ledger.jsonl`, `journal.jsonl`: completion
   records and stage times.
 
