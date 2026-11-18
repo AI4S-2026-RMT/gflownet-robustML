@@ -1,4 +1,28 @@
-# Section 6.1 explorer
+# Notebooks
+
+## Results (`results.ipynb`)
+
+```sh
+uv sync --group notebook
+uv run --group notebook jupyter lab notebooks/results.ipynb
+```
+
+Run all cells. Part I plots the Section 6.1 rerun (`outputs/section61-v2/`); Part II plots
+the large IMDB benchmark (`outputs/imdb-large/`). The figures cover:
+- where each method wins;
+- accuracy against loss evaluations and seconds;
+- matched budgets, larger d, and reuse along a predictor path;
+- trained predictors;
+- the IMDB gradient concentration, accuracy against cost, reuse across heads, and policy TV
+  against gradient error.
+
+Dropdowns redraw saved results only. Nothing is retrained. The plotting code is in
+`results_plots.py`. Text numbers match `docs/results_6_1.md` and `docs/imdb_large.md`.
+
+## Section 6.1 explorer (`section61_explorer.ipynb`)
+
+Its saved-result panels still read the first study (`outputs/section61/`), from before the
+GFlowNet fix; use `results.ipynb` for the current results.
 
 From the repository root:
 
