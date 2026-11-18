@@ -1,7 +1,7 @@
 # IMDB training with the full word-substitution space
 
 Every sampled review uses the authors’ complete cached list of context-filtered alternatives
-at every editable position, with at most `ceil(0.1 × word_count)` substitutions. Candidate
+at every editable position, with at most $\lceil 0.1\times\text{word count}\rceil$ substitutions. Candidate
 lists are deduplicated, and the original word is always available. BERT reads the first
 480 WordPiece tokens of each edited review. Edits beyond the model input can consume the
 edit budget. Multiple substitutions may change how a human reads a review. The labels used
@@ -17,13 +17,13 @@ BERT-base. The encoder and classifier are both updated with AdamW for two epochs
 samples per review and two reviews per optimizer step. The experiment measures additional
 robust fine-tuning of an existing classifier.
 
-For a review variant with loss L and k changed words, the target probability is proportional
-to exp((L − λk)/(λε)), with λ = 0.25 and ε = 2. All three samplers exploit the known edit
+For a review variant with loss $L$ and $k$ changed words, the target probability is proportional
+to $\exp((L-\lambda k)/(\lambda\varepsilon))$, with $\lambda=0.25$ and $\varepsilon=2$. All three samplers exploit the known edit
 penalty. A suffix dynamic program computes the mass of all possible completions under the
-transport prior, which gives each legal variant probability proportional to exp(−k/ε).
+transport prior, which gives each legal variant probability proportional to $\exp(-k/\varepsilon)$.
 This permits exact draws from the prior without having to list every review variant.
 
-- IS draws from the transport prior and normalizes exp(L/(λε)) over each review’s draws.
+- IS draws from the transport prior and normalizes $\exp(L/(\lambda\varepsilon))$ over each review’s draws.
 - Independence Metropolis proposes from the same prior. The acceptance ratio depends only
   on the difference in classifier losses. Two chains per review persist across epochs and
   take two transitions per visit. Current states are rescored at the updated predictor.

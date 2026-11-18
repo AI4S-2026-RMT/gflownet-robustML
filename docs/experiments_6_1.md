@@ -36,13 +36,13 @@ uv run gflownet-robustml -m +experiment=study sampler=importance \
 ## Fixed predictor
 
 The grid has 36 settings and three paired seeds (0, 1, 2). The untrained classifier
-snapshot is uniform on `[-1.5,1.5]^d`, independent of problem and sampler streams.
+snapshot is uniform on $[-1.5,1.5]^d$, independent of problem and sampler streams.
 There are 567 method runs: 108 each for IS, the two MCMC variants, the GFlowNet and
-the reweighted GFlowNet; 27 for exact independent sampling at gamma=0.
+the reweighted GFlowNet; 27 for exact independent sampling at $\gamma=0$.
 
 The GFlowNet policy has one output logit per construction step (`per_step_logits`).
 The reweighted GFlowNet (`sampler=gflownet_reweighted`) trains identically but
-weights its draws by R / P_w; its estimate costs N * S additional loss evaluations.
+weights its draws by $R/P_\omega$; its estimate costs $NS$ additional loss evaluations.
 Results produced before this change used one shared output logit and no reweighting.
 
 All checkpoints are declared in the configuration. The final GFlowNet checkpoint
@@ -56,15 +56,15 @@ Earlier diagnostic estimates do not enter later checkpoint costs. Sample sizes
 are alternative estimates. Copying, references, saving and plotting are excluded.
 
 Figures show prescribed checkpoints, not the best point selected using the
-reference. Stateful methods use S=2048 in figures; CSVs retain all sample sizes.
+reference. Stateful methods use $S=2048$ in figures; CSVs retain all sample sizes.
 Endpoint tables select the largest declared update count and sample size. These
 endpoints have DIFFERENT costs and are not an equal-budget leaderboard.
 
 ## Predictor sequence
 
 Use six predictors from projected exact-gradient descent, with step sizes 0.5 and
-5. Generate each common path outside sampler costs. Test d=8 and 16, gamma=1,
-tau=0.5, and three seeds. Log actual predictor displacements.
+5. Generate each common path outside sampler costs. Test $d=8$ and 16, $\gamma=1$,
+$\tau=0.5$, and three seeds. Log actual predictor displacements.
 
 Fresh and reuse receive identical per-target adaptation budgets, with several
 budgets per stateful method. Fresh constructs a new sampler at each target; reuse
@@ -73,8 +73,8 @@ new streams. Costs accumulate across all targets, including each estimate.
 
 ## Robust training
 
-Use 30 projected gradient steps of size 2 from the common snapshot, d=8 and 12,
-gamma=0 and 1, tau=0.5, and three seeds. Projection enforces `[-2,2]^d`. Samplers
+Use 30 projected gradient steps of size 2 from the common snapshot, $d=8$ and 12,
+$\gamma=0$ and 1, $\tau=0.5$, and three seeds. Projection enforces $[-2,2]^d$. Samplers
 persist. Both GFlowNet variants receive 3,000 initial updates, then 100 or 500 per predictor
 step. The configuration records all IS sample and MCMC adaptation budgets.
 
@@ -86,15 +86,15 @@ control, not a certified optimum. The test set has 512 observations.
 Clean ERM uses the same initialization, step size and iteration count as an
 additional control for the clean-loss versus robustness tradeoff.
 
-The robust objective includes the uniform reference on all 4^d examples and can
-be negative. Compare it within matching d, lambda and tau. Neither this objective
+The robust objective includes the uniform reference on all $4^d$ examples and can
+be negative. Compare it within matching $d$, $\lambda$ and $\tau$. Neither this objective
 nor adversarial expected loss is a hard worst-case robustness certificate.
 
 ## Scaling and interpretation limits
 
-Use d=32 and 64 at gamma=0, tau=0.5 and three seeds. Direct two-point sums per
+Use $d=32$ and 64 at $\gamma=0$, $\tau=0.5$ and three seeds. Direct two-point sums per
 coordinate give an EXACT enumeration-free reference, checked against enumeration
-at small d. This isolates dimension scaling in the factorized control. Large-d
+at small $d$. This isolates dimension scaling in the factorized control. Large-$d$
 performance with interactions still needs a validated approximate reference.
 
 Methods run sequentially with one numerical thread. Wall times are local-machine
