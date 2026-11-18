@@ -13,12 +13,16 @@ export MPLCONFIGDIR=/private/tmp/gflownet-mpl
 export UV_CACHE_DIR=/private/tmp/gflownet-uv-cache
 
 uv run gflownet-robustml +experiment=smoke
-uv run gflownet-robustml +experiment=grid hydra.run.dir=outputs/section61/fixed-grid
-uv run gflownet-robustml +experiment=sequence hydra.run.dir=outputs/section61/sequence
-uv run gflownet-robustml +experiment=training hydra.run.dir=outputs/section61/training
-uv run gflownet-robustml +experiment=scaling hydra.run.dir=outputs/section61/scaling
-uv run gflownet-robustml +experiment=analyze hydra.run.dir=outputs/section61/analysis
+uv run gflownet-robustml +experiment=grid hydra.run.dir=outputs/section61-v2/fixed-grid
+uv run gflownet-robustml +experiment=sequence hydra.run.dir=outputs/section61-v2/sequence
+uv run gflownet-robustml +experiment=training hydra.run.dir=outputs/section61-v2/training
+uv run gflownet-robustml +experiment=scaling hydra.run.dir=outputs/section61-v2/scaling
+uv run gflownet-robustml +experiment=analyze hydra.run.dir=outputs/section61-v2/analysis
 ```
+
+The current report was produced by `outputs/section61-v2/run_all.py`, which runs these
+stages in order, plus the capacity diagnostic for both GFlowNet variants and a separate
+analysis of the scaling runs. The first study (shared-logit GFlowNet) is in `outputs/section61/`.
 
 Single methods and Hydra sweeps also work:
 
@@ -33,8 +37,13 @@ uv run gflownet-robustml -m +experiment=study sampler=importance \
 
 The grid has 36 settings and three paired seeds (0, 1, 2). The untrained classifier
 snapshot is uniform on `[-1.5,1.5]^d`, independent of problem and sampler streams.
-There are 459 method runs: 108 each for IS, the two MCMC variants and the GFlowNet;
-27 for exact independent sampling at gamma=0.
+There are 567 method runs: 108 each for IS, the two MCMC variants, the GFlowNet and
+the reweighted GFlowNet; 27 for exact independent sampling at gamma=0.
+
+The GFlowNet policy has one output logit per construction step (`per_step_logits`).
+The reweighted GFlowNet (`sampler=gflownet_reweighted`) trains identically but
+weights its draws by R / P_w; its estimate costs N * S additional loss evaluations.
+Results produced before this change used one shared output logit and no reweighting.
 
 All checkpoints are declared in the configuration. The final GFlowNet checkpoint
 is 10,000 updates, following a separate seed-0 pilot that improved substantially
@@ -66,7 +75,7 @@ new streams. Costs accumulate across all targets, including each estimate.
 
 Use 30 projected gradient steps of size 2 from the common snapshot, d=8 and 12,
 gamma=0 and 1, tau=0.5, and three seeds. Projection enforces `[-2,2]^d`. Samplers
-persist. GFlowNets receive 3,000 initial updates, then 100 or 500 per predictor
+persist. Both GFlowNet variants receive 3,000 initial updates, then 100 or 500 per predictor
 step. The configuration records all IS sample and MCMC adaptation budgets.
 
 At steps 0, 10, 20 and 30 report exact train/test entropy-regularized objectives,

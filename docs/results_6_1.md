@@ -1,220 +1,307 @@
-# Section 6.1: measured results, 17 November 2026
+# Section 6.1: measured results, 18 November 2026
 
-The current GFlowNet does not beat the classical samplers in the fixed-predictor
-study at the tested budgets. Retaining its parameters across predictor updates
-helps substantially. More adaptation also improves its robust predictors, but
-the tested IS and MCMC methods reach closer to the exact-gradient control with
-less CPU time. This is a result about these implementations and configurations,
-not a general impossibility result for GFlowNets.
+With one output logit per construction step, the GFlowNet's errors are 7-15x
+lower than in the first study (17 November). Used as an importance-sampling
+proposal ("reweighted"), it gives the most accurate fixed-predictor gradients per
+loss evaluation at d=12 and 16 from moderate budgets on. It loses to Metropolis
+MCMC on sharp, coupled targets (tau=0.1, gamma>=1); IS and MCMC win at small
+budgets; uniform IS is as good at d=8; and the GFlowNet loses everywhere on
+wall-clock time for this cheap analytic loss. Reusing the sampler across predictor
+updates helps substantially. On these small convex training problems, every
+sampler now produces essentially the exact-gradient predictor, so the training
+study does not separate the samplers.
+
+These results are about these implementations, budgets and instances, with
+three seeds on one CPU. The comparisons are paired: all methods see the same data,
+graphs, predictors and seeds.
+
+## What changed since the first study
+
+The first study used a policy network with a single output logit shared by all
+steps. The network had to infer which bit it was deciding from the pattern of
+undecided inputs. The policy now has one output per step, and step j reads output
+j. This is still a valid autoregressive policy with one construction path per
+perturbation. Its old results in `outputs/section61/` are the shared-logit arm of
+the same paired design. All IS, MCMC and exact-method rows are identical between
+the two studies, apart from timings, which confirms the runs are deterministic.
+
+The reweighted GFlowNet (`gflownet_reweighted`) is our extension, not part of the
+paper. It trains identically, then weights each draw by R / P_w. P_w is the
+exact probability of the draw's construction path. Self-normalization removes the
+policy's bias, at N * S additional loss evaluations per estimate.
 
 ## Scope and provenance
 
-The implementation started from commit `83e4f76` on `main`. Nothing was committed
-or pushed. Source/config archives preserve the uncommitted code used for each run.
-The paper in `docs/overleaf/` was read and left unchanged.
+Runs used commit `a6ad6fb` plus the uncommitted GFlowNet changes. Each run's
+source/config archive preserves the exact code. Outputs are in `outputs/section61-v2/`,
+and `run_all.py` there records the stages and commands.
 
-- Fixed predictor: all 36 prescribed combinations of d=8,12,16,
-  gamma=0,0.5,1,2 and tau=0.1,0.5,1; lambda=1, N=64; three paired seeds.
-  There are 459 completed method runs and 6,318 checkpoint estimates.
-- Predictor sequences: 12 exact-gradient paths, six targets each; 240 sampler
-  trajectories and 1,440 estimates covering fresh/reuse and adaptation budgets.
-- Robust training: 102 trajectories on d=8,12, gamma=0,1, tau=0.5, three seeds;
-  30 projected predictor steps, exact evaluation on 512 independent test observations.
-- Scaling control: 30 method runs on d=32,64, gamma=0, tau=0.5, three seeds.
-- Capacity diagnostic: one d=8, gamma=1, tau=0.5, seed=0 instance, three network
-  sizes, at 10,000 and 30,000 updates. This is separate from the main grid.
+- Fixed predictor: all 36 combinations of d=8,12,16, gamma=0,0.5,1,2 and
+  tau=0.1,0.5,1; lambda=1, N=64; three paired seeds. There are 567 method runs and
+  7,938 checkpoint estimates.
+- Predictor sequences: 12 exact-gradient paths with six targets each; 312 sampler
+  trajectories and 1,872 estimates.
+- Robust training: 126 trajectories on d=8,12, gamma=0,1, tau=0.5, three seeds.
+- Scaling control: 36 method runs on d=32,64, gamma=0, tau=0.5, three seeds.
+- Capacity diagnostic: d=8, gamma=1, tau=0.5, seed 0; three network sizes, both
+  GFlowNet variants, at 10,000 and 30,000 updates.
 
-No experimental job failed. A completion-counter mistake initially described
-the fixed grid as 468 runs; the correct total is 432 general-method runs plus
-27 exact-independent controls. The correction is recorded in the journal.
-
-The full [protocol](experiments_6_1.md) specifies the choices the paper leaves open,
-commands, cost accounting and review boundaries. Raw results, resolved configs,
-source archives, exact references, estimates, predictors, logs and figures are in
-`outputs/section61/`. `journal.jsonl` and `queue.log` record execution decisions and phases.
+No job failed. A first attempt was aborted after nine minutes because another
+CPU-heavy job was running; it is kept in `outputs/section61-v2-aborted/` and not
+used. The machine hibernated during one scaling run (seed 0, d=64, single-bit
+MCMC); its errors and counts are unaffected, its time (6.5 s versus 4.1-4.2 s for the
+other seeds) is not. Scaling GFlowNet timings after that wake-up vary more than
+usual, so median times are reported.
 
 ## Fixed-predictor accuracy and cost
 
-The following are median relative errors of the **averaged gradient** across the
-36 problem/seed cases at each dimension, at the largest declared checkpoint.
-They are not confidence intervals or an equal-budget ranking.
+The median relative error of the averaged gradient, over 36 problem/seed cases
+at each dimension, at the largest declared checkpoint:
 
-| d | Uniform IS | Single-bit MCMC | Joint MCMC | GFlowNet |
-|---|---:|---:|---:|---:|
-| 8 | 0.37% | 0.90% | 0.60% | 5.72% |
-| 12 | 1.33% | 0.96% | 1.04% | 14.48% |
-| 16 | 3.91% | 1.05% | 1.17% | 25.08% |
+| d | Uniform IS | Single-bit MCMC | Joint MCMC | GFlowNet | Reweighted GFlowNet | Old GFlowNet |
+|---|---:|---:|---:|---:|---:|---:|
+| 8 | 0.37% | 0.90% | 0.60% | 0.82% | **0.28%** | 5.72% |
+| 12 | 1.33% | 0.96% | 1.04% | 1.18% | **0.31%** | 14.48% |
+| 16 | 3.91% | 1.05% | 1.17% | 1.71% | **0.33%** | 25.08% |
 
-IS uses 8,192 draws per observation: 524,288 loss and gradient evaluations.
-MCMC uses 2,048 adaptation transitions, then 2,048 draws per observation:
-1,180,160 loss and 131,072 gradient evaluations. The GFlowNet uses 10,000 training
-updates, then 2,048 draws: 1,280,064 loss and 131,072 gradient evaluations.
-Setup, rejected proposals and sampler training are included.
+These endpoints have different costs and are not an equal-budget ranking:
 
-Thus the MCMC/GFlowNet endpoints have similar loss-query budgets and identical
-gradient-evaluation counts. Single-bit MCMC has smaller averaged error, fewer
-loss queries and less wall time in **all 108 paired cases**. GFlowNet beats IS's
-endpoint error in only one case, a gamma=0 instance with a cheaper exact sampler.
-Median GFlowNet times are 8.91, 11.09 and 13.59 seconds at d=8,12,16, versus
-0.39, 0.61 and 0.77 seconds for single-bit MCMC.
+| Method | Endpoint | Loss evaluations | Median time, d=16 |
+|---|---|---:|---:|
+| Uniform IS | 8,192 draws | 524,288 | 0.39 s |
+| MCMC | 2,048 transitions + 2,048 draws | 1,180,160 | 0.75 s |
+| GFlowNet | 10,000 updates + 2,048 draws | 1,280,064 | 13.4 s |
+| Reweighted GFlowNet | same + reweighting | 1,411,136 | 13.6 s |
 
-The result also holds at approximately matched smaller budgets. Near 130,000
-loss evaluations, with 2,048 gradient samples for every method, median errors are:
+All methods except IS use 131,072 gradient evaluations at these endpoints.
 
-| d | IS, 131,072 queries | MCMC, 131,584 queries | GFlowNet, 128,064 queries |
+The new GFlowNet improves on the old one in all 108 paired cases. The median
+error ratio is 0.15 at d=8 and 0.07 at d=16.
+
+Paired with single-bit MCMC at the endpoints, the reweighted GFlowNet has the
+smaller averaged error in 91 of 108 cases. It wins all 36 cases at tau=1, 33 of
+36 at tau=0.5 and 22 of 36 at tau=0.1. The plain GFlowNet wins 38 of 108 on the
+averaged error, but 77 of 108 on the stacked per-observation error. MCMC's
+averaged gradient benefits more from errors cancelling across observations.
+
+**Where MCMC still wins.** Sharp, coupled targets favour MCMC. At d=16 and tau=0.1,
+median endpoint errors are:
+
+| gamma | Single-bit MCMC | GFlowNet | Reweighted GFlowNet |
 |---|---:|---:|---:|
-| 8 | 0.77% | 2.38% | 53.39% |
-| 12 | 2.83% | 3.68% | 55.06% |
-| 16 | 8.10% | 5.34% | 60.33% |
+| 0 | 0.46% | 0.78% | **0.11%** |
+| 0.5 | 0.56% | 1.19% | **0.23%** |
+| 1 | **1.21%** | 4.35% | 3.91% |
+| 2 | **2.48%** | 6.15% | 5.88% |
 
-Here MCMC has no extra adaptation prefix, so its returned chain trajectory also
-contains its initial transient. These are declared checkpoints, not a
-reference-selected stopping rule.
+Here the policy has not fitted the target after 10,000 updates, and reweighting
+cannot repair a proposal that misses much of the target mass. A partly trained
+policy can be a worse proposal than an untrained one. At gamma=2, tau=0.1, the
+reweighted error rises from 13% at 0 updates to about 50% at 300 updates, then
+falls ([figure](../outputs/section61-v2/analysis/d16_g2.0_t0.1_averaged_error.png)).
 
-Errors can cancel across observations. At d=16, endpoint median stacked-gradient
-Frobenius errors are 17.2% for IS, 7.3% for single-bit MCMC and 37.1% for GFlowNet,
-larger than their averaged-gradient errors. Low MCMC averaged error therefore
-does not establish accurate conditional sampling for every observation.
+**Matched budgets.** Median averaged errors at approximately matched loss
+evaluations (S=2048 draws unless noted):
 
-At fixed GFlowNet training budget, increasing samples from 128 to 2,048 changes
-little in many cases. This points to policy approximation error as a major
-limitation. Additional training and capacity help in the separate diagnostic:
+| Budget | d | IS | Single-bit MCMC | GFlowNet | Reweighted GFlowNet |
+|---|---|---:|---:|---:|---:|
+| ~130k | 8 | **0.77%** | 2.38% | 5.25% | 0.58%* |
+| ~130k | 16 | 8.10% | **5.34%** | 12.22% | 7.71%* |
+| ~260k | 8 | | 0.86% | | **0.59%** |
+| ~260k | 16 | | 1.20% | | 1.39% |
+| ~520k | 8 | **0.37%** (S=8192) | 0.93% (656k) | 1.66% (384k) | 0.40% |
+| ~520k | 12 | 1.33% (S=8192) | 1.03% (656k) | 2.57% (384k) | **0.37%** |
+| ~520k | 16 | 3.91% (S=8192) | 1.19% (656k) | 3.23% (384k) | **0.45%** |
 
-| Hidden layers | Averaged error at 10k | Averaged error at 30k | Time at 30k |
-|---|---:|---:|---:|
-| (64,) | 45.28% | 18.11% | 18.4 s |
-| (64,64) | 6.00% | 1.09% | 24.0 s |
-| (128,128) | 1.59% | 0.59% | 38.9 s |
+\* At this budget the reweighted GFlowNet has no training: it is IS with a random
+network as proposal. Reweighted GFlowNet rows above 130k use 1,000 and 3,000
+updates. MCMC rows use 0, 256 (263k) and 1,024 (656k) adaptation transitions.
 
-The 30k checkpoints require 3,840,064 loss evaluations. One instance is insufficient
-to select a generally optimal architecture, and the improved accuracy comes at
-substantial additional computation. These diagnostic runs do not replace the
-main-grid results.
+At the smallest budgets the classical methods win. At d=8, uniform IS is about as
+accurate as the reweighted GFlowNet at every matched budget. At d=12 and 16, from
+about 520k loss evaluations, the reweighted GFlowNet is the most accurate method.
+At 260k, MCMC is still slightly better at d=16.
+
+**Caveat on MCMC sample size.** After about 64 adaptation transitions, MCMC's
+error is limited by its sample size rather than by burn-in. At d=16, its median
+averaged error is 3.7%, 2.4% and 1.3% at S=128, 512 and 2,048 (64 transitions),
+and still 1.2% after 1,024 transitions. The grid does not test MCMC with more than
+2,048 draws, which could spend the same loss budget on more correlated draws. The
+reweighted GFlowNet's draws are nearly independent: their median effective sample
+size is 86% of S at d=16. Part of its endpoint advantage therefore reflects the
+declared MCMC sample sizes. A matched-budget MCMC with larger S would probably
+narrow the gap, but has not been run.
+
+**Wall-clock.** Both GFlowNet variants take 9-14 s at their endpoints, versus
+under 1 s for MCMC and IS. On wall-clock, MCMC is better or comparable in every
+tested setting. The loss here is a cheap analytic formula, so network compute
+dominates. Loss-evaluation counts are the relevant measure when the predictor is
+expensive, as with neural networks. Analytic toy gradients do not represent neural
+predictor backpropagation costs.
 
 ## Fresh starts and reuse
 
-Every method receives the same projected exact-gradient predictor path; fresh
-and reuse receive the same per-target adaptation budget. All 120 first-target
-pairs agree exactly, checking the experimental control.
+Every method receives the same projected exact-gradient predictor path. Fresh and
+reuse receive the same adaptation budget per target, so their costs agree. All
+156 first-target pairs agree exactly.
 
-GFlowNet reuse improves final-target absolute error in **35 of 36** paired
-comparisons across its three budgets. At 2,000 updates per target, median
-reuse/fresh error ratios are 0.26 and 0.21 at d=8 for the two paths, and 0.48 and
-0.61 at d=16. The total loss-query costs agree between modes.
+For the plain GFlowNet, reuse reduced the final-target absolute error in 35 of
+36 paired comparisons. Median reuse/fresh error ratios are:
 
-Reuse with 500 updates per target matches or improves on fresh starts with
-2,000 updates in **10 of 12 paths**, using about four times fewer loss queries
-(384,384 versus 1,536,384), including initial learning.
+| Updates per target | d=8, step 0.5 | d=8, step 5 | d=16, step 0.5 | d=16, step 5 |
+|---|---:|---:|---:|---:|
+| 100 | 0.30 | 0.47 | 0.38 | 0.50 |
+| 500 | 0.11 | 0.15 | 0.11 | 0.17 |
+| 2,000 | 0.28 | 0.62 | 0.37 | 0.65 |
 
-MCMC with sufficient adaptation already has much smaller absolute errors than
-the GFlowNet in these comparisons; its additional reuse benefit at large budgets
-is mixed. A reuse benefit within the neural sampler does not establish superiority
-over the classical methods. Sharing across observations is built into the policy;
-this study does not separately ablate one shared policy versus one network per observation.
+The benefit is largest at 500 updates per target. At 2,000 updates, a fresh policy
+already learns the target well. Reuse at 500 matches or beats fresh starts at
+2,000 in 7 of 12 paths, with four times fewer loss evaluations (384,384 versus
+1,536,384). With the old network this happened in 10 of 12 paths, because its fresh
+starts were much worse.
 
-The step-size-5 paths approach stationarity rapidly, making relative averaged
-errors unstable because their denominators become small. The analysis therefore
-also reports absolute errors and exact average-gradient norms. The path is not a
-constant-displacement experiment; actual predictor displacements are logged.
+The reweighted GFlowNet benefits less from reuse, because reweighting already
+corrects much of a fresh policy's error. With step size 0.5, reuse helps in all 18
+pairs across the three budgets (median ratios 0.19-0.89). With step size 5, results are
+mixed (ratios 0.75-1.15). Those paths approach stationarity quickly, and all
+errors there are close to the sampling noise floor.
+
+Compared with MCMC on the same paths at d=16 and step size 0.5, reweighted reuse
+with 500 updates per target has median final absolute error 1.7e-3 at 581k
+cumulative loss evaluations. Single-bit MCMC with 128 transitions per target has
+4.6e-3 at 593k. MCMC errors on these paths change little with its budget,
+consistent with the sample-size limit above (S=512 for all methods here).
+
+This study does not ablate sharing one policy across observations against one
+policy per observation. The paper's second research question asks for that
+comparison.
 
 ## Resulting robust predictors
 
 All methods start from the same snapshot and take 30 projected steps of size 2.
-The exact-gradient method is a finite-iteration control, not a certified optimum.
-The following are paired median differences in test F_epsilon from that control,
-across the 12 selected training instances; lower is better.
+The exact-gradient run is a finite-iteration control, not a certified optimum.
+The following are paired median differences in test F_epsilon from that control
+across 12 instances; lower is better:
 
-| Method | Test-objective difference | Loss queries | CPU seconds |
+| Method | Test-objective difference | Loss evaluations | CPU seconds |
 |---|---:|---:|---:|
 | IS, S=512 | +0.000034 | 983,040 | 0.40 |
-| IS, S=8192 | -0.000008 | 15,728,640 | 6.64 |
-| Single-bit MCMC | +0.0000024 | 1,301,504 | 0.67 |
-| Joint MCMC | +0.000020 | 1,301,504 | 0.70 |
-| GFlowNet, 100 adaptation updates | +0.001615 | 757,120 | 7.04 |
-| GFlowNet, 500 adaptation updates | +0.000230 | 2,241,920 | 18.03 |
+| IS, S=8192 | -0.000008 | 15,728,640 | 6.55 |
+| Single-bit MCMC | +0.000002 | 1,301,504 | 0.68 |
+| Joint MCMC | +0.000020 | 1,301,504 | 0.68 |
+| GFlowNet, 100 updates per step | +0.000000 | 757,120 | 7.05 |
+| GFlowNet, 500 updates per step | +0.000006 | 2,241,920 | 17.90 |
+| Reweighted GFlowNet, 100 | +0.000005 | 1,740,160 | 7.16 |
+| Reweighted GFlowNet, 500 | +0.000001 | 3,224,960 | 17.71 |
+| Old GFlowNet, 100 | +0.001615 | 757,120 | 7.04 |
+| Old GFlowNet, 500 | +0.000230 | 2,241,920 | 18.03 |
 
-These are small absolute differences in loss units, not relative percentages.
-Test differences can be negative because the control is optimized on training
-data and is not the test optimum. Test/reference evaluation is excluded from cost.
+Every current method's median difference is within 0.00004 of the control. The old GFlowNet's
+gap came from its inaccurate policy and has disappeared. These problems are
+convex and small, and the gradient errors of all current methods are too small
+to change the resulting predictor measurably. This configuration therefore
+cannot answer whether better sampling gives better robust predictors. Sharper
+or larger instances, or the application in Section 6.2, are needed for that.
 
-More GFlowNet adaptation reduces its median test-objective difference about
-sevenfold, which supports the usefulness of more accurate sampling for the
-resulting robust predictor in these runs. IS and MCMC already track the control
-closely. GFlowNet-100 uses fewer loss queries than these particular MCMC settings,
-but has a larger objective gap and more CPU time; training conclusions depend on
-the desired accuracy and resource measure.
-
-Clean loss and robustness favor different predictors. In the coupled cases,
-clean ERM has median clean test loss 0.538 versus 0.619 for exact robust training,
-but median robust test objective 0.404 versus 0.029. The GFlowNet's somewhat lower
-clean loss than the exact robust control accompanies a worse robust objective;
-it should not be read as an overall improvement.
-
-The reported robust metric is the entropy-regularized objective from the paper,
-including its uniform reference constant. It is not hard worst-case loss or a
-robust accuracy certificate.
+Clean loss and robustness still favour different predictors. With gamma=1, clean
+ERM has median clean test loss 0.538 versus 0.619 for exact robust training, but
+median robust test objective 0.404 versus 0.029. With gamma=0 the values are 0.595
+versus 0.629 and 0.091 versus 0.033. The robust metric is the paper's
+entropy-regularized objective, including its uniform reference constant. It is not a
+hard worst-case loss or a robust-accuracy certificate.
 
 ## Larger-dimension control
 
-At gamma=0, exact two-point sums per coordinate give an enumeration-free reference.
-Median endpoint averaged-gradient errors across three seeds are:
+At gamma=0, exact two-point sums per coordinate give an enumeration-free
+reference. Median endpoint averaged-gradient errors across three seeds:
 
-| d | Exact independent | Uniform IS | Single-bit MCMC | GFlowNet |
+| d | Exact independent | Uniform IS | Single-bit MCMC | GFlowNet | Reweighted GFlowNet | Old GFlowNet |
+|---|---:|---:|---:|---:|---:|---:|
+| 32 | **0.11%** | 11.54% | 1.24% | 0.86% | 0.24% | 29.47% |
+| 64 | **0.09%** | 21.57% | 1.80% | 1.46% | 0.25% | 43.13% |
+
+The reweighted GFlowNet's error does not grow from d=32 to d=64. Its effective
+sample size is 98% and 92% of S, so the policy is close to exact. Uniform IS has
+about two effective samples per observation at d=64. The exact independent
+sampler remains the most accurate and cheapest: 0.8 s at d=64, against 4.1 s
+for MCMC and 65-83 s for the GFlowNets. Coupled problems at this size still
+lack a validated reference.
+
+## Network capacity
+
+Separate diagnostic on one instance (d=8, gamma=1, tau=0.5, seed 0):
+
+| Hidden layers | GFlowNet, 10k | GFlowNet, 30k | Reweighted, 10k | Reweighted, 30k |
 |---|---:|---:|---:|---:|
-| 32 | 0.106% | 11.54% | 1.24% | 29.47% |
-| 64 | 0.091% | 21.57% | 1.80% | 43.14% |
+| (64,) | 2.29% | 1.21% | 0.43% | 0.21% |
+| (64,64) | 0.87% | 0.54% | 0.28% | 0.21% |
+| (128,128) | 0.75% | 0.66% | 0.14% | 0.22% |
 
-At d=64, IS has about two effective samples per observation despite drawing 8,192.
-GFlowNet takes about 69 seconds at its endpoint, versus 3.8 seconds for single-bit
-MCMC and 0.9 seconds for exact independent sampling. Dimension alone does not
-create a learned-sampler advantage when exact factorization is available.
-These results do not cover large interacting systems.
+The old network needed (128,128) and 30,000 updates to reach 0.59%. The
+default (64,64) now reaches 0.87% at 10,000 updates. One instance cannot select
+an architecture; the 30k reweighted values are within seed noise of each other.
 
-## Interpretation and next work
+## Answers to the research questions, for Section 6.1
 
-For the tested Section 6.1 configurations, use the separable sampler as the gamma=0
-control, and retain strong IS/MCMC baselines. The current GFlowNet needs better
-accuracy per unit training computation before making an efficiency claim. Its
-reuse behavior is promising relative to retraining it from scratch.
+1. **Accuracy per unit of computation.** Per loss evaluation, the reweighted
+   GFlowNet is the most accurate tested method at d=12 and 16 from about 520k
+   loss evaluations, except on sharp, coupled targets (tau=0.1, gamma>=1), where
+   MCMC wins. At d=8, uniform IS is as good. Small budgets favour IS and MCMC. Per
+   second of CPU time on this cheap loss, the GFlowNet never wins. The unweighted
+   GFlowNet, as specified in the paper, is roughly comparable to MCMC: worse on the
+   averaged gradient, better on per-observation gradients.
+2. **Reuse.** Retaining the policy across predictor updates reduces the plain
+   GFlowNet's final-target error 1.5-9x at equal cost, most at moderate update budgets. Sharing one
+   policy across observations was not separately tested.
+3. **Better sampling and robust predictors.** Not answerable on these instances:
+   all current methods produce the same predictor within 0.00004 in the objective.
+   The only difference observed was the old inaccurate GFlowNet. That supports
+   "bad enough sampling hurts", not "better sampling helps".
 
-The experiment does not tune every proposal, architecture or optimizer. The pilot
-used seed 0 to choose the 10k budget before the full grid; that seed also appears
-in the grid, so this is not a strictly held-out tuning design. Three seeds and
-one CPU machine support descriptive conclusions, not formal significance claims.
-Local wall times include warm-process effects and some background checks during
-the main grid; loss/gradient counts are deterministic. A separate sequential
-timing/reproducibility control is retained alongside the main outputs.
+## Limitations and next work
 
-Useful follow-ups are structured policies that encode coordinate identity more
-efficiently, broader capacity/training sweeps on separate tuning instances,
-stronger IS proposals, and a validated reference for large coupled instances.
-Those are follow-up studies, rather than changes made after seeing these results.
+- MCMC sample sizes stop at 2,048 per observation. Testing MCMC with larger S at
+  matched loss budgets is the most important fairness check for claim 1.
+- MCMC joint moves flip three random bits and are rarely accepted at small tau.
+  Graph-neighbourhood moves and chains started at the clean input could strengthen
+  the baseline.
+- The robust-training study needs harder instances (tau=0.1, gamma=2, d=16) to
+  separate samplers.
+- Sharing one policy across observations was not ablated against one policy per
+  observation.
+- Three seeds and one machine support descriptive conclusions, not significance
+  claims. Wall times are local observations.
+- The GFlowNet output design was changed after the first study showed poor results.
+  The new results are reported on the same predeclared grid and checkpoints, but the
+  change was not chosen on held-out instances.
 
 ## Reading the artifacts
 
+In `outputs/section61-v2/`:
+
 - `analysis/endpoints_by_dimension.csv`: endpoint summary behind the first table.
-- `analysis/near_130k_loss_evaluations.csv`: smaller, near-matched query budgets.
-- `analysis/summary.csv`: every checkpoint with median and observed seed range.
-- `analysis/sequence_paired_final.csv`: paired relative/absolute errors and costs.
-- `analysis/training_paired_final.csv`: exact-control differences for every predictor.
-- `scaling-analysis/`: larger-dimension summaries and figures.
-- `capacity/`: resolved architecture configs and the separate diagnostic results.
-- `fixed-grid/ledger.jsonl`, `scaling/ledger.jsonl`, `journal.jsonl`, `queue.log`:
-  completion records, decisions and commands. Raw estimates and predictors remain
-  available for independent reanalysis.
+- `analysis/summary.csv`: every checkpoint, with medians and observed seed ranges.
+- `analysis/near_130k_loss_evaluations.csv`: the smallest matched budget.
+- `analysis/sequence_paired_final.csv`: paired fresh/reuse errors and costs.
+- `analysis/training_paired_final.csv`: differences from the exact-gradient control.
+- `scaling-analysis/`, `capacity-gflownet/`, `capacity-gflownet_reweighted/`.
+- `fixed-grid/ledger.jsonl`, `scaling/ledger.jsonl`, `journal.jsonl`: completion
+  records and stage times.
 
-Figures show observed seed ranges, not confidence intervals. All outputs remain
-gitignored; only reusable code and this curated written report are proposed for review.
+The first study remains in `outputs/section61/`. Figures show observed seed
+ranges, not confidence intervals.
 
-Representative figures: [fixed-predictor stress case](../outputs/section61/analysis/d16_g2.0_t0.1_averaged_error.png),
-[reuse with absolute errors](../outputs/section61/analysis/sequence_d16_eta0.5_absolute.png),
-and [robust versus clean training losses](../outputs/section61/analysis/training_d12_g1_t0.5.png).
+Representative figures:
+[moderate target](../outputs/section61-v2/analysis/d16_g1.0_t0.5_averaged_error.png),
+[sharp coupled target](../outputs/section61-v2/analysis/d16_g2.0_t0.1_averaged_error.png),
+[reuse with absolute errors](../outputs/section61-v2/analysis/sequence_d16_eta0.5_absolute.png),
+[robust versus clean training](../outputs/section61-v2/analysis/training_d12_g1_t0.5.png).
 
 ## Verification
 
-All 112 tests pass, as do formatting, lint, typing and the complete pre-push hooks,
-including tracked and untracked project files. Coverage and finite-metric checks
-are recorded in `outputs/section61/quality.json`. An independent sequential repeat
-of eight method runs reproduced all 114 saved checkpoint estimates bit for bit,
-and confirmed the timing comparison. Representative figures were visually inspected.
-No source under `docs/overleaf/` was changed.
+The full test suite passed immediately before the runs. The IS, MCMC and exact
+rows reproduce the first study exactly, apart from timings. The new GFlowNet tests
+check that per-step logits learn a separable d=12 target that a shared logit
+does not; that reweighting weights match independently computed path
+probabilities; and that reweighting removes an untrained policy's bias. Two
+representative figures were inspected visually. `docs/overleaf/` was not changed.
