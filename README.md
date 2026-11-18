@@ -57,6 +57,10 @@ Run all notebook cells to activate the controls. New experiments start only when
 you press the Run button and are saved separately under `outputs/section61/notebook/live/`.
 Notebook dependencies are optional; the ordinary environment and CI use the default groups.
 
+The IMDB application has an [enumerable gradient benchmark](docs/imdb_restricted.md)
+a [larger exact benchmark](docs/imdb_medium.md) with hundreds of variants per review,
+and an [end-to-end BERT training-size grid](docs/imdb_full.md) using the full substitution space.
+
 ## Checks
 
 - **Git hooks** (pre-commit): whitespace/yaml/toml hygiene, `uv.lock` freshness, ruff

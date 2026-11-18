@@ -1,0 +1,27 @@
+# @package _global_
+# Larger exact IMDB benchmark: 8 editable sites with up to 3 alternatives and at most 4 edits, so
+# each review has hundreds to about a thousand legal variants (the pilot has 15-33). Every variant
+# is encoded once with the frozen BERT (cached under assets/feature-cache), so exact gradients of
+# the classification head remain available along a 6-head predictor path.
+name: imdb-medium
+experiment:
+  _target_: gflownet_robustml.imdb.benchmark.run
+  assets: outputs/imdb-assets
+  reviews_per_label: 12
+  sites: 8
+  alternatives: 3
+  max_edits: 4
+  min_words: 40
+  max_words: 160
+  lam: 0.25
+  epsilon: 2.0
+  heads: 6
+  head_step: 0.1
+  seeds: [0, 1, 2]
+  methods: [importance, metropolis, gflownet_shared, gflownet, gflownet_reweighted]
+  modes: [reuse, fresh]
+  samples: 256
+  chains: 8
+  burn_in: 32
+  gfn_updates: 300
+  gfn_batch: 64
