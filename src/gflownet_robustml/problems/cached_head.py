@@ -135,6 +135,10 @@ class CachedHeadProblem:
         """All legal variants of ``obs`` in feature-row order, ``(S_obs, num_choices)``."""
         return self._states[obs].copy()
 
+    def variant_index(self, obs: IntArray, x: IntArray) -> NDArray[np.int64]:
+        """Position of each ``x`` in ``perturbations(obs)``, ``(B,)``; raises if illegal."""
+        return self._rows(obs, x) - self._offsets[np.asarray(obs)]
+
     def features(self, obs: IntArray, x: IntArray) -> Array:
         """Cached feature rows ``phi(z)``, ``(B, num_parameters)``."""
         return self._features[self._rows(obs, x)]

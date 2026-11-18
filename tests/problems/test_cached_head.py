@@ -89,6 +89,7 @@ def test_loss_weight_and_gradient_use_the_row_of_each_variant() -> None:
     np.testing.assert_array_equal(
         problem.features(obs, x), [features[i][r] for i, r in zip(obs, rows, strict=True)]
     )
+    np.testing.assert_array_equal(problem.variant_index(obs, x), rows)
 
 
 def test_exact_reference_gradient_is_the_derivative_of_the_robust_objective() -> None:

@@ -24,56 +24,60 @@ An IMDB-trained uncased BERT-base supplied pooled features. The original paper u
 BERT. With dropout disabled, subtracting the negative-class logit from the positive-class
 logit gives an equivalent 769-parameter logistic head including its intercept.
 We checked the head against the original logits for **every variant**. For each review
-we normalized exp((cross-entropy − λ × edits)/(λε)) over its legal variants with
-λ = 0.25 and ε = 2. The reference gradient is the probability-weighted mean of the
+we normalized $\exp((\text{cross-entropy}-\lambda\cdot\text{edits})/(\lambda\varepsilon))$ over its legal variants with
+$\lambda=0.25$ and $\varepsilon=2$. The reference gradient is the probability-weighted mean of the
 ordinary head gradients. [Checkpoint](https://huggingface.co/jongador/bert-imdb-512)
 
 ## Results
 
 Median relative errors of the gradient averaged over reviews, across three sampler seeds on
 one fixed review set. Every estimate used 128 draws per review. Stateful samplers retained
-their chains or policy across heads ("reuse").
+their chains or policy across heads ("reuse"). All methods are the shared categorical
+samplers on a `CachedHeadProblem` (see [imdb_medium.md](imdb_medium.md#setup)).
 
 | Method | Initial head | Second head | Third head | Cumulative head-loss queries | Policy TV, third head |
 |---|---:|---:|---:|---:|---:|
-| Uniform self-normalized importance sampling | 1.68% | 0.61% | 0.97% | 9,216 | |
-| Persistent single-site Metropolis | 2.24% | 2.57% | 2.10% | 8,915 | |
-| GFlowNet, one shared output block (first design) | 3.94% | 2.50% | 1.56% | 38,472 | 0.063 |
-| GFlowNet, one output block per site | 1.55% | 1.01% | 1.13% | 38,472 | 0.035 |
-| GFlowNet per site, reweighted by R / P_w | 0.87% | 1.04% | 0.92% | 47,688 | 0.035 |
+| Uniform self-normalized importance sampling | 0.94% | 1.24% | 0.65% | 9,216 | |
+| Persistent single-site Metropolis | 1.10% | 1.55% | 0.90% | 14,518 | |
+| GFlowNet, one shared output block (first design) | 3.14% | 2.20% | 1.33% | 38,472 | 0.058 |
+| GFlowNet, one output block per site | 0.75% | 1.15% | 0.67% | 38,472 | 0.033 |
+| GFlowNet per site, reweighted by $R/P_\omega$ | 0.70% | 1.24% | 0.70% | 47,688 | 0.033 |
 
-The shared-output row reproduces the first pilot run exactly. Section 6.1 showed that a
-single output shared by all construction steps makes the policy infer its position from the
-pattern of undecided inputs. With one block of logits per site, the policy's total-variation
-distance to the exact distribution at the third head is about half as large (0.035 against
-0.063), at the same cost. The reweighted variant trains the same policy and weights its
-draws by R / P_w, costing one extra head-loss query per draw.
+Section 6.1 showed that a single output shared by all construction steps makes the policy
+infer its position from the pattern of undecided inputs. With one block of logits per site,
+the policy's total-variation distance to the exact distribution at the third head is
+almost half as large (0.033 against 0.058), at the same cost. The reweighted variant trains
+the same policy and weights its draws by $R/P_\omega$, costing one extra head-loss query per
+draw.
 
 **This pilot cannot separate the methods.** Each review has only 15–33 legal variants, so
-128 draws nearly enumerate the support. All methods sit close to the same sampling-noise
-floor of about 1%: the empirical total variation of every weighted sample is 0.15–0.18,
-except Metropolis at 0.31–0.34. An exact estimate costs only 509 head evaluations per
-head, less than any sampler here. The larger benchmark in [imdb_medium.md](imdb_medium.md)
-addresses this.
+128 draws nearly enumerate the support. All methods except the shared-output GFlowNet sit
+close to the same sampling-noise floor of about 1%. The empirical total variation of every
+weighted sample is 0.15–0.18, except Metropolis at 0.25–0.27. An exact estimate costs only
+509 head evaluations per head, less than any sampler here. The larger benchmark in
+[imdb_medium.md](imdb_medium.md) addresses this.
 
 **Fresh starts versus reuse.** Fresh starts rebuild the sampler at each head with the same
-per-head budget. For the per-site GFlowNet, reuse halves the policy's total-variation
-distance at the third head (0.035 against 0.083). The gradient errors do not show this
-(1.13% reuse, 0.93% fresh), because sampling noise dominates. Metropolis reuse and fresh
-starts are also within noise (2.10% against 1.44%).
+per-head budget. For the per-site GFlowNet, reuse cuts the policy's
+total-variation distance at the third head about 2.7$\times$ (0.033 against 0.089). The gradient errors are
+within sampling noise (0.67% reuse, 0.75% fresh).
 
-Metropolis kept eight chains per review, with 16 burn-in transitions at each head. Each
-GFlowNet used 200 trajectory-balance updates of 64 trajectories per head. It conditioned
-on the clean review embedding and site arities, and encoded prior categorical choices.
-Its masks enforced the allowed choices and edit budget at each step.
+Metropolis kept eight chains per review, starting at the clean review, with 16 transitions
+at each head. Each GFlowNet used 200 trajectory-balance updates of 64 trajectories per head,
+with one hidden layer of 64 units. It conditioned on the clean review's features and site
+arities, and encoded prior categorical choices. Its masks enforced the allowed choices and
+edit budget at each step.
 
-The 509 variants took 11.1 seconds to encode once on CPU. Encoded features are now cached
+The 509 variants took 11.1 seconds to encode once on CPU. Encoded features are cached
 under `outputs/imdb-assets/feature-cache/`, keyed by the exact review selection and
-checkpoint digests. Median cumulative sampler and head-computation times over three heads
-were 0.02 s for IS and Metropolis and 0.73 s for the GFlowNets. Reference evaluation,
-diagnostic calls and output writing were outside those timers. The loss queries are
-cheap head evaluations. This is a validation workload and gives no timing estimate for
-sampling with uncached BERT or for full-network training.
+checkpoint digests. Median cumulative times over three heads were 0.02–0.03 s for IS and
+Metropolis and about 0.84 s for the GFlowNets. Reference evaluation, diagnostics and
+output writing were outside those timers. The loss queries are cheap head evaluations. This
+is a validation workload and gives no timing estimate for sampling with uncached BERT or for
+full-network training.
+
+The first two pilot runs used IMDB-specific sampler code (`outputs/imdb-restricted/study`
+and `study-v2`). Their conclusions agree with this run within sampling noise.
 
 ## Reproduce
 
@@ -86,7 +90,7 @@ curl -fL --retry 2 'https://drive.usercontent.google.com/download?id=1Bp0xGybTLI
 curl -fL --retry 2 'https://huggingface.co/jongador/bert-imdb-512/resolve/a649e72096531e5a5919acb652e1881fda30c160/{model.safetensors,config.json,tokenizer.json,tokenizer_config.json,special_tokens_map.json,vocab.txt}' -o 'outputs/imdb-assets/bert/#1'
 uv sync --locked --group imdb
 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 TOKENIZERS_PARALLELISM=false uv run --group imdb gflownet-robustml +experiment=imdb_restricted \
-  hydra.run.dir=outputs/imdb-restricted/study-v2
+  hydra.run.dir=outputs/imdb-restricted/study-v3
 ```
 
 The review archive SHA-256 for this run was
@@ -95,5 +99,4 @@ The loader checks the published synonym archive digest and restricts the cache r
 its known data types. The run directory contains the selected reviews and exact options,
 checkpoint file hashes, features and head parameters, exact probabilities and gradients,
 and all 81 sets of draws, weights, estimates and metrics. Raw artifacts for the reported
-run are in `outputs/imdb-restricted/study-v2/`; the first run, with only the shared-output
-GFlowNet, is in `outputs/imdb-restricted/study/`.
+run are in `outputs/imdb-restricted/study-v3/`.

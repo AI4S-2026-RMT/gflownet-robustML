@@ -1,8 +1,9 @@
 # @package _global_
-# Larger exact IMDB benchmark: 8 editable sites with up to 3 alternatives and at most 4 edits, so
-# each review has hundreds to about a thousand legal variants (the pilot has 15-33). Every variant
-# is encoded once with the frozen BERT (cached under assets/feature-cache), so exact gradients of
-# the classification head remain available along a 6-head predictor path.
+# Medium exact IMDB benchmark (docs/imdb_medium.md): 8 sites with up to 3 alternatives and at most
+# 4 edits, 227-1,135 legal variants per review; every variant is encoded once and cached under
+# assets/feature-cache, so exact head gradients remain available along a 6-head path.
+# Methods are shared categorical samplers (configs/sampler) with overrides; `updates` are
+# adaptation steps per head. GFlowNet budgets follow `gfn_updates`, Metropolis burn-in `mcmc_updates`.
 name: imdb-medium
 experiment:
   _target_: gflownet_robustml.imdb.benchmark.run
@@ -18,10 +19,27 @@ experiment:
   heads: 6
   head_step: 0.1
   seeds: [0, 1, 2]
-  methods: [importance, metropolis, gflownet_shared, gflownet, gflownet_reweighted]
-  modes: [reuse, fresh]
   samples: 256
-  chains: 8
-  burn_in: 32
   gfn_updates: 300
-  gfn_batch: 64
+  mcmc_updates: 32
+  methods:
+    importance:
+      sampler: categorical_importance
+      updates: 0
+      modes: [reuse] # stateless
+    metropolis:
+      sampler: categorical_mcmc
+      updates: ${experiment.mcmc_updates}
+      overrides: {chains: 8, steps_per_update: 1}
+    gflownet_shared:
+      sampler: categorical_gflownet
+      updates: ${experiment.gfn_updates}
+      overrides: {hidden: [64], batch_size: 64, per_site_logits: false}
+    gflownet:
+      sampler: categorical_gflownet
+      updates: ${experiment.gfn_updates}
+      overrides: {hidden: [64], batch_size: 64}
+    gflownet_reweighted:
+      sampler: categorical_gflownet_reweighted
+      updates: ${experiment.gfn_updates}
+      overrides: {hidden: [64], batch_size: 64}
