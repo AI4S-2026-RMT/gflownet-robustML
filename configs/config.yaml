@@ -1,12 +1,16 @@
-# Root hydra config. Later commits add config groups (sampler, classifier, experiment)
-# to this defaults list.
+# Root hydra config. Pick the experiment profile with `experiment=smoke|study`.
 defaults:
   - hydra: default
-  - problem: binary_classification
   - _self_
+  - problem: binary_classification
+  - predictor: uniform_snapshot
+  - experiment: smoke
 
-# Name of the experiment; used in the output directory.
+# Name of the experiment; used in the output directory (the experiment profile sets it).
 name: dev
 
 # Master seed. All randomness must derive from it through explicit generators.
 seed: 0
+
+# Torch threads for the GFlowNet. One thread keeps wall-clock comparisons between methods fair.
+torch_threads: 1

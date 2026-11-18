@@ -1,0 +1,30 @@
+# @package _global_
+# Part A of experiment 6.1 (study profile): gradient error vs. cost at one fixed predictor.
+defaults:
+  - /sampler@methods.exact_independent.sampler: exact_independent
+  - /schedule/study@methods.exact_independent.schedule: exact_independent
+  - /sampler@methods.importance.sampler: importance
+  - /schedule/study@methods.importance.schedule: importance
+  - /sampler@methods.mcmc_individual.sampler: mcmc_individual
+  - /schedule/study@methods.mcmc_individual.schedule: mcmc_individual
+  - /sampler@methods.mcmc_joint.sampler: mcmc_joint
+  - /schedule/study@methods.mcmc_joint.schedule: mcmc_joint
+  - /sampler@methods.gflownet.sampler: gflownet
+  - /schedule/study@methods.gflownet.schedule: gflownet
+  - _self_
+
+name: study
+
+problem:
+  d: 8
+  gamma: 1.0
+  tau: 0.5
+
+# Proposed grid; run with `-m` (108 jobs).
+hydra:
+  sweeper:
+    params:
+      problem.d: 8,12,16
+      problem.gamma: 0,0.5,1,2
+      problem.tau: 0.1,0.5,1
+      seed: 0,1,2

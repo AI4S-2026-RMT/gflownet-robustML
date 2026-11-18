@@ -32,6 +32,13 @@ class CostSnapshot:
     gradient_evaluations: int
     seconds: float
 
+    def __add__(self, other: CostSnapshot) -> CostSnapshot:
+        return CostSnapshot(
+            self.loss_evaluations + other.loss_evaluations,
+            self.gradient_evaluations + other.gradient_evaluations,
+            self.seconds + other.seconds,
+        )
+
 
 class CostTracker:
     """Counts evaluations and wall-clock time since creation, minus paused sections.

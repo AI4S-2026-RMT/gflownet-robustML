@@ -33,6 +33,7 @@ def test_metadata_contents(cfg: DictConfig, tmp_path: Path) -> None:
     assert data["environment"]["python"]
 
 
-def test_run_writes_metadata(cfg: DictConfig, tmp_path: Path) -> None:
-    run(cfg, tmp_path)
+def test_run_writes_metadata_and_results(cfg: DictConfig, tmp_path: Path) -> None:
+    run(cfg, tmp_path)  # the default profile is the (fast) smoke experiment
     assert (tmp_path / METADATA_FILENAME).is_file()
+    assert (tmp_path / "metrics.csv").is_file()

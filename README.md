@@ -24,20 +24,52 @@ uv run pre-commit install --install-hooks   # one-time: enable git hooks
 | All commit hooks on all files | `uv run pre-commit run --all-files` |
 | Pre-push hooks (adds pytest) | `uv run pre-commit run --all-files --hook-stage pre-push` |
 
-## Running
+## Running experiments
 
-Runs are configured with [hydra](https://hydra.cc) (configs in [configs/](configs/)):
+Runs are configured with [hydra](https://hydra.cc) (configs in [configs/](configs/)). The default
+experiment is part A of section 6.1 of the project description ([docs/spec_6_1.md](docs/spec_6_1.md)):
+gradient-estimation error against total cost, at one fixed predictor, for every sampler on the
+same problem instance.
 
 ```sh
-uv run gflownet-robustml                    # default config
-uv run gflownet-robustml seed=3 name=foo    # override values
-uv run gflownet-robustml -m seed=0,1,2      # sweep over seeds
-uv run gflownet-robustml --cfg job          # print the resolved config
+uv run gflownet-robustml                        # smoke profile, one tiny instance (seconds)
+uv run gflownet-robustml -m                     # smoke sweep over gamma in {0, 1}
+uv run gflownet-robustml -m experiment=study    # the proposed grid: d x gamma x tau x seed (108 jobs)
+uv run gflownet-robustml experiment=study problem.d=12 problem.gamma=1 problem.tau=0.1 seed=2
+uv run gflownet-robustml --cfg job              # print the resolved config
 ```
 
-Each run writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`), including hydra's
-`.hydra/` snapshot of the config and a `metadata.json` (resolved config, seed, git commit and
-dirty flag, Python/platform). Both directories are gitignored.
+For timing comparisons, limit BLAS threads too (the runner already sets one torch thread):
+`OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run gflownet-robustml ...`.
+
+**Configuration groups**
+
+| Group | Contents |
+| --- | --- |
+| `problem/` | the binary-classification instance: `d`, `gamma`, `lam`, `tau`, `n`, `n_test` |
+| `predictor/` | how the fixed predictor snapshot is drawn |
+| `sampler/` | one yaml per method (exact independent, importance, MCMC individual/joint, GFlowNet) |
+| `schedule/{smoke,study}/` | per-method budget: protocol (`fresh` or `continuing`) and checkpoints `(updates, num_samples)` |
+| `experiment/` | profiles that combine the above and set the sweep grid |
+
+Adding a method: write the sampler class, add `configs/sampler/<name>.yaml` (its `_target_`) and
+a schedule per profile, and list it in the experiment profiles.
+
+**Outputs.** Each job writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`; both are
+gitignored):
+
+- `metrics.csv`: one row per method and checkpoint, with the problem parameters, cumulative cost
+  (loss evaluations, gradient evaluations, wall-clock seconds) and the two gradient errors, plus
+  diagnostics where they apply (importance-sampling ESS fraction, MCMC acceptance rate, GFlowNet
+  training loss).
+- `reference.yaml`, `reference.npz`: exact objective and gradients, and the predictor snapshot.
+- `metadata.json`, `.hydra/`: resolved config, seed, git commit and dirty flag, environment.
+
+**How cost is measured.** Methods receive a wrapper that counts every loss evaluation, so nothing
+is self-reported: a loss evaluation is one row passed to `loss`/`log_weight`; gradient evaluations are
+counted separately. A checkpoint's cost is the setup/training prefix plus one gradient estimate. The
+exact reference and error computations are never charged. Gradients here are analytic for a toy
+model, so wall-clock times do not represent neural-network backpropagation costs.
 
 ## Checks
 
@@ -51,7 +83,8 @@ dirty flag, Python/platform). Both directories are gitignored.
 ## Layout
 
 ```
-src/gflownet_robustml/   library code (cli.py = hydra entry point)
+src/gflownet_robustml/   library code (cli.py = hydra entry point; problems, samplers,
+                         reference, metrics, experiments)
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 docs/                    documentation; docs/spec_6_1.md is the experiment spec,

@@ -85,3 +85,10 @@ def test_pause_is_released_after_an_exception() -> None:
 def test_counting_problem_cannot_enumerate() -> None:
     counting, _, _ = make_counting()
     assert not hasattr(counting, "perturbations")
+
+
+def test_snapshots_add_componentwise() -> None:
+    from gflownet_robustml.metrics import CostSnapshot
+
+    total = CostSnapshot(1, 2, 0.5) + CostSnapshot(10, 20, 1.5)
+    assert total == CostSnapshot(11, 22, 2.0)

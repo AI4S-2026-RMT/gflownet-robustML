@@ -1,0 +1,5 @@
+# Fixed predictor snapshot theta ~ U[low, high]^d, inside the allowed box [-2, 2]^d.
+# Not a trained classifier. Called as instantiate(cfg.predictor, d=<int>, rng=<Generator>).
+_target_: gflownet_robustml.predictors.uniform_snapshot
+low: -1.5
+high: 1.5

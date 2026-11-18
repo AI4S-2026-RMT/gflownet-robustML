@@ -1,0 +1,8 @@
+# Budget schedule for experiment profile 'smoke' (see experiments/fixed_classifier.py).
+# A checkpoint = setup/training prefix (updates) + one gradient estimate of num_samples per observation.
+protocol: continuing
+checkpoints:
+  - {updates: 16, num_samples: 16}
+  - {updates: 32, num_samples: 16}
+  - {updates: 64, num_samples: 16}
+  - {updates: 128, num_samples: 16}

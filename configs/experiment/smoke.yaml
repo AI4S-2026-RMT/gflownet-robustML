@@ -1,0 +1,27 @@
+# @package _global_
+# Part A of experiment 6.1 (smoke profile): gradient error vs. cost at one fixed predictor.
+defaults:
+  - /sampler@methods.exact_independent.sampler: exact_independent
+  - /schedule/smoke@methods.exact_independent.schedule: exact_independent
+  - /sampler@methods.importance.sampler: importance
+  - /schedule/smoke@methods.importance.schedule: importance
+  - /sampler@methods.mcmc_individual.sampler: mcmc_individual
+  - /schedule/smoke@methods.mcmc_individual.schedule: mcmc_individual
+  - /sampler@methods.mcmc_joint.sampler: mcmc_joint
+  - /schedule/smoke@methods.mcmc_joint.schedule: mcmc_joint
+  - /sampler@methods.gflownet.sampler: gflownet
+  - /schedule/smoke@methods.gflownet.schedule: gflownet
+  - _self_
+
+name: smoke
+
+problem:
+  d: 8
+  gamma: 1.0
+  tau: 0.5
+
+# `-m` sweeps gamma, so the gamma = 0 case (exact coordinatewise sampler) is included.
+hydra:
+  sweeper:
+    params:
+      problem.gamma: 0,1
