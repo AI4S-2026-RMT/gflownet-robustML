@@ -1,0 +1,11 @@
+# Conditional GFlowNet for CategoricalProblem instances (see samplers/categorical_gflownet.py).
+_target_: gflownet_robustml.samplers.categorical_gflownet.CategoricalGFlowNetSampler
+_convert_: all # pass `hidden` as a plain python list
+hidden: [64, 64]
+learning_rate: 0.001
+batch_size: 128
+grad_clip: 10.0
+exploration: 0.1
+steps_per_update: 1
+per_site_logits: true # false = one block of logits shared by all sites (first IMDB design)
+reweight: false

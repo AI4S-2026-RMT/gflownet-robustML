@@ -1,0 +1,12 @@
+# Categorical GFlowNet policy as an importance proposal (weights R / P_w, self-normalized).
+# Self-contained (no defaults list) because the experiment runners load sampler yamls directly.
+_target_: gflownet_robustml.samplers.categorical_gflownet.CategoricalGFlowNetSampler
+_convert_: all
+hidden: [64, 64]
+learning_rate: 0.001
+batch_size: 128
+grad_clip: 10.0
+exploration: 0.1
+steps_per_update: 1
+per_site_logits: true
+reweight: true

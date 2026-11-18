@@ -1,0 +1,4 @@
+# Persistent single-site Metropolis chains for CategoricalProblem instances.
+_target_: gflownet_robustml.samplers.categorical.CategoricalMetropolisSampler
+chains: 8
+steps_per_update: 16
