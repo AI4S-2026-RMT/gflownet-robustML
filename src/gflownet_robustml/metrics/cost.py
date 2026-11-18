@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from gflownet_robustml.problems.base import Array, IntArray, Problem
+from gflownet_robustml.problems.base import Array, CategoricalProblem, IntArray, Problem
 
 
 @dataclass(frozen=True)
@@ -139,3 +139,19 @@ class CountingProblem:
     def loss_gradient(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
         self.tracker.add_gradient_evaluations(len(x))
         return self._problem.loss_gradient(theta, obs, x)
+
+
+class CountingCategoricalProblem(CountingProblem):
+    """:class:`CountingProblem` that also forwards the categorical constraints (free to read)."""
+
+    def __init__(self, problem: CategoricalProblem, tracker: CostTracker) -> None:
+        super().__init__(problem, tracker)
+        self._categorical = problem
+
+    @property
+    def arity(self) -> IntArray:
+        return self._categorical.arity
+
+    @property
+    def max_changes(self) -> IntArray:
+        return self._categorical.max_changes
