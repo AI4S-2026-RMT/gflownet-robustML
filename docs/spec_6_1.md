@@ -90,6 +90,11 @@ predictor.
 
    If the residual is zero for all $x$, then $\mathbb P_\omega=\mathbb P^\star$. Its samples then
    estimate the gradient like any other sampler.
+
+   *Extension (not in the paper):* because $\mathbb P_\omega(x\mid\hat x)$ is exact for every
+   draw, the policy can also serve as an importance-sampling proposal, with self-normalized
+   weights $R_\theta/\mathbb P_\omega$. This removes the bias of an imperfect policy at the cost
+   of one loss evaluation per draw. It is reported as a separate method, `gflownet_reweighted`.
 5. **Exact enumeration** is the ground truth (all $2^d$ inputs), used only for evaluation and never
    available to a sampler's training or sampling code.
 
@@ -136,6 +141,7 @@ against a high-accuracy proxy or differences between methods; decided when we ge
 | Predictor sequence for part B | Projected exact-gradient steps on $F_\varepsilon$, generated once for every method. Step size is a config knob; actual displacements are logged. |
 | Metric to compare trained predictors (part C) | Clean test loss, exact entropy-regularized train/test $F_\varepsilon$, adversarial expected test loss, and projected-gradient norm. These are not hard worst-case certificates. |
 | Budget definition for equal-cost comparison | One loss evaluation = one evaluation of $f$ on one full input. A single shared counter charges every method. |
+| GFlowNet policy network | One MLP shared by all steps and observations, input = observation features and previous decisions in $\{+1,-1,0\}$; it has $d$ outputs and step $j$ reads output $j$. A single shared output (the first implementation) learned the policy far less accurately per update and remains available as `per_step_logits=false`. |
 | Larger $d$ reference | Exact coordinatewise two-point sums for the $\gamma=0$ scaling control. A validated reference for larger interacting problems remains open. |
 
 ## 8. Where this is implemented

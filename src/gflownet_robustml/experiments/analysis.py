@@ -11,6 +11,26 @@ from typing import Any
 import numpy as np
 from omegaconf import DictConfig
 
+# Methods whose cost includes an adaptation prefix; figures show their S=2048 estimates only.
+STATEFUL_METHODS = ("gflownet", "gflownet_reweighted", "mcmc_individual", "mcmc_joint")
+COLORS = {
+    "importance": "C0",
+    "exact_independent": "C1",
+    "mcmc_individual": "C2",
+    "mcmc_joint": "C3",
+    "gflownet": "C4",
+    "gflownet_reweighted": "C5",
+}
+# Checkpoints near 130,000 loss evaluations at S=2048. The reweighted GFlowNet is left out: its
+# estimate alone costs 131,072 evaluations, so it has no checkpoint near that budget.
+NEAR_130K_UPDATES = {
+    "importance": 0,
+    "exact_independent": 0,
+    "mcmc_individual": 0,
+    "mcmc_joint": 0,
+    "gflownet": 1000,
+}
+
 
 def read_rows(path: Path) -> list[dict[str, str]]:
     with path.open() as handle:
@@ -76,8 +96,7 @@ def run_analysis(cfg: DictConfig, output_dir: Path) -> None:
     matched = [
         r
         for r in summaries
-        if int(r["samples"]) == 2048
-        and int(r["updates"]) == (1000 if r["method"] == "gflownet" else 0)
+        if int(r["samples"]) == 2048 and int(r["updates"]) == NEAR_130K_UPDATES.get(r["method"])
     ]
     write_rows(output_dir / "near_130k_loss_evaluations.csv", matched)
     settings = sorted({(r["d"], r["gamma"], r["tau"]) for r in summaries})
@@ -87,7 +106,7 @@ def run_analysis(cfg: DictConfig, output_dir: Path) -> None:
             fig, axes = plt.subplots(1, 2, figsize=(10, 4), constrained_layout=True)
             for method in sorted({r["method"] for r in selected}):
                 points = [r for r in selected if r["method"] == method]
-                if method in ("gflownet", "mcmc_individual", "mcmc_joint"):
+                if method in STATEFUL_METHODS:
                     points = [r for r in points if int(r["samples"]) == 2048]
                 for ax, cost in zip(axes, ["loss_evaluations", "seconds"], strict=True):
                     ordered = sorted(points, key=lambda r: float(r[f"{cost}_median"]))
@@ -96,15 +115,8 @@ def run_analysis(cfg: DictConfig, output_dir: Path) -> None:
                     ordered = [r for r in ordered if float(r[f"{cost}_median"]) > 0]
                     x = [float(r[f"{cost}_median"]) for r in ordered]
                     y = [float(r[f"{error}_median"]) for r in ordered]
-                    colors = {
-                        "importance": "C0",
-                        "exact_independent": "C1",
-                        "mcmc_individual": "C2",
-                        "mcmc_joint": "C3",
-                        "gflownet": "C4",
-                    }
                     (line,) = ax.plot(
-                        x, y, marker="o", markersize=3, label=method, color=colors[method]
+                        x, y, marker="o", markersize=3, label=method, color=COLORS[method]
                     )
                     ax.fill_between(
                         x,

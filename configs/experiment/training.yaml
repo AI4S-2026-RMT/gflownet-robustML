@@ -53,3 +53,13 @@ experiment:
       initial_updates: 3000
       updates: 500
       samples: 512
+    gflownet_reweighted_100:
+      sampler_name: gflownet_reweighted
+      initial_updates: 3000
+      updates: 100
+      samples: 512
+    gflownet_reweighted_500:
+      sampler_name: gflownet_reweighted
+      initial_updates: 3000
+      updates: 500
+      samples: 512

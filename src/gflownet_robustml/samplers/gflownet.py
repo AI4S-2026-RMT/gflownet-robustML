@@ -6,12 +6,20 @@ the decisions already made. Each completed perturbation therefore has exactly on
 path, whose probability is ``P_w(x | x_hat) = prod_j p_j(a_j | x_hat, a_<j)``, and the backward
 probability is one.
 
-Network. One MLP is shared by all steps and all observations. Its input is the observation
+Network. One MLP body is shared by all steps and all observations. Its input is the observation
 features followed by the previous decisions encoded as ``+1`` (flipped), ``-1`` (kept) and ``0``
-(not decided yet); the zero pattern tells it which step it is on. It outputs the logit of
-"flip". A second MLP maps the observation features to ``b_w(x_hat)``, the estimate of
-``log Z``. This is a plain masked-input MLP rather than MADE, because MADE would give step ``j``
-only ``j/d`` of the hidden units.
+(not decided yet); the zero pattern tells it which step it is on. A second MLP maps the
+observation features to ``b_w(x_hat)``, the estimate of ``log Z``. This is a plain masked-input
+MLP rather than MADE, because MADE would give step ``j`` only ``j/d`` of the hidden units.
+
+Output layer. By default (``per_step_logits=True``) the body has ``d`` outputs and step ``j``
+reads output ``j`` as the logit of "flip". Step ``j``'s input never depends on decisions
+``j..d-1``, so this is still a valid autoregressive policy with one path per perturbation; the
+separate output units only let each step specialize. With a single shared output
+(``per_step_logits=False``, the original design, kept to reproduce earlier runs) the network has
+to infer from the zero pattern which bit it is deciding and route that bit's features to the one
+output. Even at ``gamma = 0``, where the exact policy for bit ``j`` depends only on
+``x_hat_j`` and ``y_j``, that made training far less accurate per update.
 
 Training. Squared trajectory balance, ``(b + log P_w(x) - log R~(x))**2``, where
 ``log R~ = log_weight(x) - log_weight(x_hat)``. Subtracting the clean input's log-weight is a
@@ -19,13 +27,19 @@ numerical shift that is constant within each observation: it changes neither the
 probabilities nor the gradient, and keeps the numbers small. Training trajectories use a
 behaviour policy that, at every step, picks a uniformly random decision with probability
 ``exploration`` and follows the policy otherwise. Trajectory balance holds on any trajectory
-distribution with full support, so this only keeps the policy from missing modes. Gradients are
-estimated from the **untempered** policy.
+distribution with full support, so this only keeps the policy from missing modes.
+
+Estimates. ``sample`` always draws from the **untempered** policy. With ``reweight=False`` (the
+paper's method) the draws are weighted equally: sampling costs no loss evaluations and ignores
+``theta``, so any mismatch between the policy and the target becomes bias. With
+``reweight=True`` the policy is used as an importance-sampling proposal: each draw gets the
+log-weight ``log_weight(theta, x) - log P_w(x)``, where ``log P_w`` is the exact probability of the
+construction path. ``estimate_gradients`` self-normalizes these weights, which removes the
+policy's bias as the sample size grows (the policy has full support), at the price of ``N * S``
+loss evaluations per call. The remaining error depends on how well the policy fits the target.
 
 Cost. One training step costs ``batch_size`` loss evaluations; each new predictor costs
-``N`` more for the clean-input offsets. Sampling costs no loss evaluations (only wall-clock for
-the forward passes), and its output does not depend on the ``theta`` argument: the policy only
-reflects the predictors it was trained on. Only valid for binary +-1 choices; CPU, float32.
+``N`` more for the clean-input offsets. Only valid for binary +-1 choices; CPU, float32.
 """
 
 from __future__ import annotations
@@ -41,14 +55,14 @@ from gflownet_robustml.problems.base import Array, IntArray, Problem
 from gflownet_robustml.samplers.base import Sampler, Samples
 
 
-def _mlp(in_features: int, hidden: Sequence[int]) -> nn.Sequential:
-    """ReLU MLP with ``hidden`` hidden layers and a single linear output unit."""
+def _mlp(in_features: int, hidden: Sequence[int], out_features: int = 1) -> nn.Sequential:
+    """ReLU MLP with ``hidden`` hidden layers and a linear output layer."""
     layers: list[nn.Module] = []
     width = in_features
     for size in hidden:
         layers += [nn.Linear(width, size), nn.ReLU()]
         width = size
-    layers.append(nn.Linear(width, 1))
+    layers.append(nn.Linear(width, out_features))
     return nn.Sequential(*layers)
 
 
@@ -63,6 +77,8 @@ class GFlowNetSampler(Sampler):
         grad_clip: float = 10.0,
         exploration: float = 0.1,
         steps_per_update: int = 1,
+        per_step_logits: bool = True,
+        reweight: bool = False,
     ) -> None:
         hidden = [int(h) for h in hidden]
         if not hidden or min(hidden) < 1:
@@ -76,6 +92,8 @@ class GFlowNetSampler(Sampler):
         self.grad_clip = grad_clip
         self.exploration = exploration
         self.steps_per_update = steps_per_update
+        self.per_step_logits = per_step_logits
+        self.reweight = reweight
 
         d = problem.num_choices
         cond = torch.as_tensor(problem.observation_features, dtype=torch.float32)
@@ -86,7 +104,7 @@ class GFlowNetSampler(Sampler):
         self._torch_rng = torch.Generator().manual_seed(seed)
         with torch.random.fork_rng():
             torch.manual_seed(seed)
-            self._policy = _mlp(cond.shape[1] + d, hidden)
+            self._policy = _mlp(cond.shape[1] + d, hidden, d if per_step_logits else 1)
             self._log_z = _mlp(cond.shape[1], hidden)
         self._optimizer = torch.optim.Adam(
             [*self._policy.parameters(), *self._log_z.parameters()], lr=learning_rate
@@ -105,13 +123,21 @@ class GFlowNetSampler(Sampler):
             self._train_step(theta)
 
     def sample(self, theta: Array, num_samples: int) -> Samples:
-        """Draw from the current (untempered) policy; ``theta`` is not used."""
+        """Draw from the current (untempered) policy.
+
+        ``theta`` is used only with ``reweight=True``, to weight the draws by ``R / P_w``.
+        """
         n = self.problem.num_observations
         obs = np.repeat(np.arange(n), num_samples)
         with torch.no_grad():
-            flips = self._sample_flips(self._cond[obs], exploration=0.0)
+            flips, log_prob = self._sample_flips(self._cond[obs], exploration=0.0)
         x = self._to_inputs(obs, flips)
-        return Samples(x=x.reshape(n, num_samples, -1))
+        if not self.reweight:
+            return Samples(x=x.reshape(n, num_samples, -1))
+        log_weights = self.problem.log_weight(theta, obs, x) - log_prob.numpy().astype(np.float64)
+        return Samples(
+            x=x.reshape(n, num_samples, -1), log_weights=log_weights.reshape(n, num_samples)
+        )
 
     # ------------------------------------------------------------------ diagnostics
 
@@ -134,25 +160,38 @@ class GFlowNetSampler(Sampler):
         sign = 1 - 2 * flips.numpy().astype(np.int8)
         return (self._clean[obs] * sign).astype(np.int8)
 
-    def _sample_flips(self, cond: torch.Tensor, exploration: float) -> torch.Tensor:
-        """Construct a batch of perturbations, returning the flip decisions ``(B, d)``."""
+    def _sample_flips(
+        self, cond: torch.Tensor, exploration: float
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Construct a batch of perturbations.
+
+        Returns the flip decisions ``(B, d)`` and their log-probability ``(B,)`` under the
+        untempered policy (which is the sampling distribution only when ``exploration == 0``).
+        """
         b, d = cond.shape[0], self.problem.num_choices
         prefix = torch.zeros(b, d)
         flips = torch.zeros(b, d)
+        log_prob = torch.zeros(b)
         for j in range(d):
-            logit = self._policy(torch.cat([cond, prefix], dim=1)).squeeze(1)
+            output = self._policy(torch.cat([cond, prefix], dim=1))
+            logit = output[:, j] if self.per_step_logits else output[:, 0]
             p = (1 - exploration) * torch.sigmoid(logit) + exploration * 0.5
             decision = (torch.rand(b, generator=self._torch_rng) < p).float()
+            log_prob -= functional.binary_cross_entropy_with_logits(
+                logit, decision, reduction="none"
+            )
             flips[:, j] = decision
             prefix[:, j] = 2 * decision - 1
-        return flips
+        return flips, log_prob
 
     def _log_prob_flips(self, cond: torch.Tensor, flips: torch.Tensor) -> torch.Tensor:
         """Teacher-forced ``log P_w`` of full decision sequences, shape ``(B,)``."""
         b, d = flips.shape
         prefix = (2 * flips - 1)[:, None, :] * self._lower[None]  # (B, d steps, d)
         step_input = torch.cat([cond[:, None, :].expand(b, d, -1), prefix], dim=2)
-        logits = self._policy(step_input).squeeze(2)  # (B, d)
+        output = self._policy(step_input)  # (B, d steps, d outputs or 1)
+        # step j reads its own output j, or the single shared output
+        logits = output.diagonal(dim1=1, dim2=2) if self.per_step_logits else output[..., 0]
         return -functional.binary_cross_entropy_with_logits(logits, flips, reduction="none").sum(1)
 
     def _train_step(self, theta: Array) -> None:
@@ -160,7 +199,7 @@ class GFlowNetSampler(Sampler):
         obs = self.rng.integers(0, self.problem.num_observations, size=self.batch_size)
         cond = self._cond[obs]
         with torch.no_grad():
-            flips = self._sample_flips(cond, self.exploration)
+            flips, _ = self._sample_flips(cond, self.exploration)
         x = self._to_inputs(obs, flips)
         log_reward = self.problem.log_weight(theta, obs, x) - self._offset[obs]
         target = torch.as_tensor(log_reward, dtype=torch.float32)

@@ -25,3 +25,6 @@ experiment:
     gflownet:
       budgets: [100, 500, 2000]
       samples: 512
+    gflownet_reweighted:
+      budgets: [100, 500, 2000]
+      samples: 512

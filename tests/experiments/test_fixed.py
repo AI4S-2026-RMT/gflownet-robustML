@@ -45,7 +45,7 @@ def test_importance_checkpoint_costs_and_reference(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize("sampler", ["mcmc_individual", "gflownet"])
+@pytest.mark.parametrize("sampler", ["mcmc_individual", "gflownet", "gflownet_reweighted"])
 def test_diagnostics_do_not_change_future_training(tmp_path: Path, sampler: str) -> None:
     dense = tmp_path / "dense"
     sparse = tmp_path / "sparse"
@@ -57,6 +57,11 @@ def test_diagnostics_do_not_change_future_training(tmp_path: Path, sampler: str)
     )
     for field in ["loss_evaluations", "gradient_evaluations", "averaged_error"]:
         assert rows[-1][field] == other[-1][field]
-    # Independent accounting: N=3, 8 chains, 16 transitions per update plus 1 sampled step.
-    expected = 3 * 8 * (1 + 2 * 16 + 1) if sampler == "mcmc_individual" else 3 + 2 * 128
+    # Independent accounting. MCMC: N=3, 8 chains, 16 transitions per update plus 1 sampled
+    # step. GFlowNet: N clean offsets plus two batches of 128; reweighting adds N * S = 3 * 8.
+    expected = {
+        "mcmc_individual": 3 * 8 * (1 + 2 * 16 + 1),
+        "gflownet": 3 + 2 * 128,
+        "gflownet_reweighted": 3 + 2 * 128 + 3 * 8,
+    }[sampler]
     assert int(rows[-1]["loss_evaluations"]) == expected

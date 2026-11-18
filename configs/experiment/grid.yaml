@@ -26,3 +26,6 @@ experiment:
     gflownet:
       updates: [0, 300, 1000, 3000, 10000]
       samples: [128, 512, 2048]
+    gflownet_reweighted:
+      updates: [0, 300, 1000, 3000, 10000]
+      samples: [128, 512, 2048]

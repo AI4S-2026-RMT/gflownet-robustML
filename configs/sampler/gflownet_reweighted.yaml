@@ -1,0 +1,13 @@
+# The GFlowNet policy as an importance-sampling proposal: draws are weighted by R / P_w and
+# self-normalized, removing policy bias at N * S extra loss evaluations per estimate.
+# Self-contained (no defaults list) because the experiment runners load sampler yamls directly.
+_target_: gflownet_robustml.samplers.gflownet.GFlowNetSampler
+_convert_: all # pass `hidden` as a plain python list
+hidden: [64, 64]
+learning_rate: 0.001
+batch_size: 128
+grad_clip: 10.0
+exploration: 0.1
+steps_per_update: 1
+per_step_logits: true
+reweight: true
