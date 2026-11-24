@@ -136,6 +136,7 @@ against a high-accuracy proxy or differences between methods; decided when we ge
 | Predictor sequence for part B | Not specified. Planned: a deterministic path of gradient steps on $F_\varepsilon$ (or a perturbation path with controlled step size), so "size of predictor updates" is a config knob. |
 | Metric to compare trained predictors (part C) | Not specified. Planned: clean test loss and worst-case/robust test loss under the same perturbation model, plus the final $F_\varepsilon$. |
 | Budget definition for equal-cost comparison | One loss evaluation = one evaluation of $f$ on one full input. A single shared counter charges every method. |
+| GFlowNet policy network | One MLP shared by all steps and observations, input = observation features and previous decisions in $\{+1,-1,0\}$; it has $d$ outputs and step $j$ reads output $j$. A single shared output (the first implementation) learned the policy far less accurately per update and remains available as `per_step_logits=false`. |
 | Larger $d$ reference | Decided when part D is implemented. |
 
 ## 8. Where this is implemented

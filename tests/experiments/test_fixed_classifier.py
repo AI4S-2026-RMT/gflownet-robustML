@@ -67,7 +67,7 @@ def test_schedule_from_config() -> None:
     cfg = compose_config("experiment=study")
     schedule = Schedule.from_config(cfg.methods.gflownet.schedule)
     assert schedule.protocol == "continuing"
-    assert schedule.checkpoints[0] == Checkpoint(32, 32)
+    assert schedule.checkpoints[0] == Checkpoint(128, 32)
     assert not schedule.requires_separable
     assert Schedule.from_config(cfg.methods.exact_independent.schedule).requires_separable
 
@@ -148,9 +148,9 @@ def test_experiment_writes_results_and_skips_methods_that_do_not_apply(tmp_path:
     cfg = compose_config(*SMALL, "problem.gamma=1")
     records = run_experiment(cfg, tmp_path)
     rows = read_rows(tmp_path)
-    # smoke schedules: importance 2, mcmc_individual 2, mcmc_joint 2, gflownet 4 checkpoints;
+    # smoke schedules: importance 2, mcmc_individual 2, mcmc_joint 2, gflownet 5 checkpoints;
     # exact_independent (2) is skipped because gamma = 1 is not separable
-    assert len(rows) == len(records) == 2 + 2 + 2 + 4
+    assert len(rows) == len(records) == 2 + 2 + 2 + 5
     assert {r["method"] for r in rows} == {
         "importance",
         "mcmc_individual",

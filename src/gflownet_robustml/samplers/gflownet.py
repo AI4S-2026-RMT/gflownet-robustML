@@ -6,12 +6,20 @@ the decisions already made. Each completed perturbation therefore has exactly on
 path, whose probability is ``P_w(x | x_hat) = prod_j p_j(a_j | x_hat, a_<j)``, and the backward
 probability is one.
 
-Network. One MLP is shared by all steps and all observations. Its input is the observation
+Network. One MLP body is shared by all steps and all observations. Its input is the observation
 features followed by the previous decisions encoded as ``+1`` (flipped), ``-1`` (kept) and ``0``
-(not decided yet); the zero pattern tells it which step it is on. It outputs the logit of
-"flip". A second MLP maps the observation features to ``b_w(x_hat)``, the estimate of
-``log Z``. This is a plain masked-input MLP rather than MADE, because MADE would give step ``j``
-only ``j/d`` of the hidden units.
+(not decided yet); the zero pattern tells it which step it is on. A second MLP maps the
+observation features to ``b_w(x_hat)``, the estimate of ``log Z``. This is a plain masked-input
+MLP rather than MADE, because MADE would give step ``j`` only ``j/d`` of the hidden units.
+
+Output layer. By default (``per_step_logits=True``) the body has ``d`` outputs and step ``j``
+reads output ``j`` as the logit of "flip". Step ``j``'s input never depends on decisions
+``j..d-1``, so this is still a valid autoregressive policy with one path per perturbation; the
+separate output units only let each step specialize. With a single shared output
+(``per_step_logits=False``, the original design, kept to reproduce earlier runs) the network has
+to infer from the zero pattern which bit it is deciding and route that bit's features to the one
+output. Even at ``gamma = 0``, where the exact policy for bit ``j`` depends only on
+``x_hat_j`` and ``y_j``, that made training far less accurate per update.
 
 Training. Squared trajectory balance, ``(b + log P_w(x) - log R~(x))**2``, where
 ``log R~ = log_weight(x) - log_weight(x_hat)``. Subtracting the clean input's log-weight is a
@@ -41,14 +49,14 @@ from gflownet_robustml.problems.base import Array, IntArray, Problem
 from gflownet_robustml.samplers.base import Sampler, Samples
 
 
-def _mlp(in_features: int, hidden: Sequence[int]) -> nn.Sequential:
-    """ReLU MLP with ``hidden`` hidden layers and a single linear output unit."""
+def _mlp(in_features: int, hidden: Sequence[int], out_features: int = 1) -> nn.Sequential:
+    """ReLU MLP with ``hidden`` hidden layers and a linear output layer."""
     layers: list[nn.Module] = []
     width = in_features
     for size in hidden:
         layers += [nn.Linear(width, size), nn.ReLU()]
         width = size
-    layers.append(nn.Linear(width, 1))
+    layers.append(nn.Linear(width, out_features))
     return nn.Sequential(*layers)
 
 
@@ -58,11 +66,12 @@ class GFlowNetSampler(Sampler):
         problem: Problem,
         rng: np.random.Generator,
         hidden: Sequence[int] = (64, 64),
-        learning_rate: float = 1e-3,
+        learning_rate: float = 1e-2,
         batch_size: int = 128,
         grad_clip: float = 10.0,
         exploration: float = 0.1,
         steps_per_update: int = 1,
+        per_step_logits: bool = True,
     ) -> None:
         hidden = [int(h) for h in hidden]
         if not hidden or min(hidden) < 1:
@@ -76,6 +85,7 @@ class GFlowNetSampler(Sampler):
         self.grad_clip = grad_clip
         self.exploration = exploration
         self.steps_per_update = steps_per_update
+        self.per_step_logits = per_step_logits
 
         d = problem.num_choices
         cond = torch.as_tensor(problem.observation_features, dtype=torch.float32)
@@ -86,7 +96,7 @@ class GFlowNetSampler(Sampler):
         self._torch_rng = torch.Generator().manual_seed(seed)
         with torch.random.fork_rng():
             torch.manual_seed(seed)
-            self._policy = _mlp(cond.shape[1] + d, hidden)
+            self._policy = _mlp(cond.shape[1] + d, hidden, d if per_step_logits else 1)
             self._log_z = _mlp(cond.shape[1], hidden)
         self._optimizer = torch.optim.Adam(
             [*self._policy.parameters(), *self._log_z.parameters()], lr=learning_rate
@@ -140,7 +150,8 @@ class GFlowNetSampler(Sampler):
         prefix = torch.zeros(b, d)
         flips = torch.zeros(b, d)
         for j in range(d):
-            logit = self._policy(torch.cat([cond, prefix], dim=1)).squeeze(1)
+            output = self._policy(torch.cat([cond, prefix], dim=1))
+            logit = output[:, j] if self.per_step_logits else output[:, 0]
             p = (1 - exploration) * torch.sigmoid(logit) + exploration * 0.5
             decision = (torch.rand(b, generator=self._torch_rng) < p).float()
             flips[:, j] = decision
@@ -152,7 +163,9 @@ class GFlowNetSampler(Sampler):
         b, d = flips.shape
         prefix = (2 * flips - 1)[:, None, :] * self._lower[None]  # (B, d steps, d)
         step_input = torch.cat([cond[:, None, :].expand(b, d, -1), prefix], dim=2)
-        logits = self._policy(step_input).squeeze(2)  # (B, d)
+        output = self._policy(step_input)  # (B, d steps, d outputs or 1)
+        # step j reads its own output j, or the single shared output
+        logits = output.diagonal(dim1=1, dim2=2) if self.per_step_logits else output[..., 0]
         return -functional.binary_cross_entropy_with_logits(logits, flips, reduction="none").sum(1)
 
     def _train_step(self, theta: Array) -> None:
