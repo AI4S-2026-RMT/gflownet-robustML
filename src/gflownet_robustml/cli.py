@@ -3,6 +3,7 @@
 uv run gflownet-robustml                       # smoke experiment, single instance
 uv run gflownet-robustml -m                    # smoke sweep over gamma in {0, 1}
 uv run gflownet-robustml -m experiment=study   # the full proposed grid (108 jobs)
+uv run gflownet-robustml experiment=sequence_smoke  # part B: predictor sequence
 uv run gflownet-robustml seed=3 problem.d=12   # override values
 uv run gflownet-robustml --cfg job             # print the resolved config
 """
@@ -14,9 +15,9 @@ from pathlib import Path
 
 import hydra
 from hydra.core.hydra_config import HydraConfig
+from hydra.utils import get_method
 from omegaconf import DictConfig
 
-from gflownet_robustml.experiments.fixed_classifier import run_experiment
 from gflownet_robustml.metadata import write_metadata
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,9 @@ def run(cfg: DictConfig, output_dir: Path) -> None:
     """Run one configured job, writing its results into `output_dir`."""
     path = write_metadata(cfg, output_dir)
     log.info("Wrote run metadata to %s", path)
-    run_experiment(cfg, output_dir)
+    # The experiment profile names its entry point (no registry): a new experiment = one module
+    # with a `run_experiment(cfg, output_dir)` function plus a profile that sets `runner`.
+    get_method(cfg.runner)(cfg, output_dir)
     log.info("Wrote results to %s", output_dir)
 
 

@@ -82,7 +82,8 @@ class Schedule:
         )
 
 
-def _diagnostics(sampler: Sampler, samples: Samples) -> dict[str, float]:
+def sampler_diagnostics(sampler: Sampler, samples: Samples) -> dict[str, float]:
+    """Method-specific diagnostics for a row (NaN where they do not apply)."""
     ess = NAN
     if samples.log_weights is not None:
         ess = float(effective_sample_size(samples.log_weights).mean()) / samples.x.shape[1]
@@ -131,7 +132,7 @@ def run_method(
                 sampler.update(theta)
             samples = sampler.sample(theta, cp.num_samples)
             estimate = estimate_gradients(counting, theta, samples)
-            record(i, cp, tracker.snapshot(), estimate, _diagnostics(sampler, samples))
+            record(i, cp, tracker.snapshot(), estimate, sampler_diagnostics(sampler, samples))
         return records
 
     train_tracker = CostTracker()
@@ -148,11 +149,11 @@ def run_method(
             samples = sampler.sample(theta, cp.num_samples)
             estimate = estimate_gradients(estimate_problem, theta, samples)
         cost = prefix + estimate_tracker.snapshot()
-        record(i, cp, cost, estimate, _diagnostics(sampler, samples))
+        record(i, cp, cost, estimate, sampler_diagnostics(sampler, samples))
     return records
 
 
-def _warm_up_torch() -> None:
+def warm_up_torch() -> None:
     """Run a tiny training step so one-time torch start-up costs are not charged to whichever
     method happens to run first. The first Adam step alone takes over a second (lazy imports)."""
     layer = torch.nn.Linear(4, 4)
@@ -165,7 +166,7 @@ def _warm_up_torch() -> None:
 def run_experiment(cfg: DictConfig, output_dir: Path) -> list[CheckpointRecord]:
     """Run every method in ``cfg.methods`` on the instance described by ``cfg``; write results."""
     torch.set_num_threads(int(cfg.torch_threads))
-    _warm_up_torch()
+    warm_up_torch()
     seed = int(cfg.seed)
     problem = instantiate(cfg.problem)
     theta = instantiate(cfg.predictor, d=problem.num_parameters, rng=make_rng(seed, THETA_STREAM))

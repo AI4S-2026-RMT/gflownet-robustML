@@ -39,6 +39,14 @@ class CostSnapshot:
             self.seconds + other.seconds,
         )
 
+    def __sub__(self, other: CostSnapshot) -> CostSnapshot:
+        """Cost accrued between two snapshots of the same tracker."""
+        return CostSnapshot(
+            self.loss_evaluations - other.loss_evaluations,
+            self.gradient_evaluations - other.gradient_evaluations,
+            self.seconds - other.seconds,
+        )
+
 
 class CostTracker:
     """Counts evaluations and wall-clock time since creation, minus paused sections.

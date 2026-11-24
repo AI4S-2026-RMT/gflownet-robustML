@@ -71,6 +71,25 @@ counted separately. A checkpoint's cost is the setup/training prefix plus one gr
 exact reference and error computations are never charged. Gradients here are analytic for a toy
 model, so wall-clock times do not represent neural-network backpropagation costs.
 
+### Part B: tracking a predictor sequence (fresh start vs. reuse)
+
+```sh
+uv run gflownet-robustml experiment=sequence_smoke        # a few seconds
+uv run gflownet-robustml -m experiment=sequence_study     # proposed grid, 72 jobs
+uv run gflownet-robustml experiment=sequence_study sequence.step_length=1.0 problem.d=12
+```
+
+The sequence is normalized gradient descent on the exact `F_eps` (so every method sees the same
+predictors): `sequence.steps` updates of Euclidean length `sequence.step_length`, clipped to the
+parameter box. Each method in `methods` is a sampler plus an `arm`: `fresh` rebuilds the sampler at
+every predictor; `reuse` keeps it (MCMC chain states, GFlowNet weights) and runs `updates` per later
+predictor, `initial_updates` at the first. Stateless samplers (importance, exact) only have a fresh
+arm. Output `sequence.csv` has one row per arm and predictor with the cost of that step, the
+cumulative cost, the gradient errors against the exact reference at that predictor, and the
+objective and realised step length of the sequence; `path.npz` holds the predictors and exact
+gradients. Every step is charged for its own gradient estimate, as a training loop would need it.
+This sequence uses the exact gradient; robust training with the samplers' own gradients is part C.
+
 ## Analysing results
 
 ```sh

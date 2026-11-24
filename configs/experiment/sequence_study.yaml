@@ -1,0 +1,56 @@
+# @package _global_
+# Part B of experiment 6.1 (study profile): tracking a predictor sequence, fresh start vs. reuse.
+# Budgets mirror part A's checkpoint grid (study); the reuse arms do much less work per predictor
+# after the first, which is the point of the comparison. Tune them from the part A curves.
+defaults:
+  - /sampler@methods.exact_independent_fresh.sampler: exact_independent
+  - /sampler@methods.importance_fresh.sampler: importance
+  - /sampler@methods.mcmc_individual_fresh.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual_reuse.sampler: mcmc_individual
+  - /sampler@methods.mcmc_joint_fresh.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_reuse.sampler: mcmc_joint
+  - /sampler@methods.gflownet_fresh.sampler: gflownet
+  - /sampler@methods.gflownet_reuse.sampler: gflownet
+  - _self_
+
+name: sequence_study
+
+runner: gflownet_robustml.experiments.predictor_sequence.run_experiment
+
+problem:
+  d: 8
+  gamma: 1.0
+  tau: 0.5
+
+# Normalized gradient descent on the exact F_eps; step_length = Euclidean size of each update.
+sequence:
+  steps: 10
+  step_length: 0.25
+
+methods:
+  exact_independent_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 256, requires_separable: true}
+  importance_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 1024}
+  mcmc_individual_fresh:
+    arm: {mode: fresh, updates: 1, num_samples: 256}
+  mcmc_individual_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 256}
+  mcmc_joint_fresh:
+    arm: {mode: fresh, updates: 1, num_samples: 256}
+  mcmc_joint_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 256}
+  gflownet_fresh:
+    arm: {mode: fresh, updates: 512, num_samples: 32}
+  gflownet_reuse:
+    arm: {mode: reuse, updates: 32, initial_updates: 512, num_samples: 32}
+
+# Proposed grid; run with `-m` (72 jobs). The step length is the "size of the predictor update".
+hydra:
+  sweeper:
+    params:
+      problem.d: 8,12
+      problem.gamma: 0,1
+      problem.tau: 0.1,0.5
+      sequence.step_length: 0.05,0.25,1.0
+      seed: 0,1,2

@@ -92,3 +92,16 @@ def test_snapshots_add_componentwise() -> None:
 
     total = CostSnapshot(1, 2, 0.5) + CostSnapshot(10, 20, 1.5)
     assert total == CostSnapshot(11, 22, 2.0)
+
+
+def test_snapshot_subtraction_is_the_cost_between_two_snapshots() -> None:
+    tracker = CostTracker()
+    tracker.add_loss_evaluations(5)
+    before = tracker.snapshot()
+    tracker.add_loss_evaluations(3)
+    tracker.add_gradient_evaluations(2)
+    after = tracker.snapshot()
+    delta = after - before
+    assert (delta.loss_evaluations, delta.gradient_evaluations) == (3, 2)
+    assert delta.seconds >= 0
+    assert before + delta == after

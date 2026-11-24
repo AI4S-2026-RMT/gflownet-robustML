@@ -33,11 +33,43 @@ class CheckpointRecord:
     training_loss: float = NAN  # GFlowNet (last trajectory-balance loss)
 
 
+@dataclass(frozen=True)
+class StepRecord:
+    """One predictor of a sequence for one method arm (part B).
+
+    ``loss_evaluations``, ``gradient_evaluations`` and ``seconds`` are what this step cost
+    (training/burn-in done at this predictor, sampling and the gradient estimate); the
+    ``cumulative_*`` columns sum them from step 0. ``objective`` and ``theta_step`` describe the
+    sequence itself and are identical for every arm.
+    """
+
+    method: str
+    mode: str  # "fresh" or "reuse"
+    step: int
+    updates: int
+    num_samples: int
+    loss_evaluations: int
+    gradient_evaluations: int
+    seconds: float
+    cumulative_loss_evaluations: int
+    cumulative_seconds: float
+    error_per_observation: float
+    error_averaged: float
+    objective: float
+    theta_step: float
+    ess_fraction: float = NAN
+    acceptance_rate: float = NAN
+    training_loss: float = NAN
+
+
 def write_records(
-    path: Path, context: Mapping[str, Any], records: Sequence[CheckpointRecord]
+    path: Path,
+    context: Mapping[str, Any],
+    records: Sequence[Any],
+    record_type: type = CheckpointRecord,
 ) -> None:
-    """Write rows to ``path``, each prefixed by ``context`` (problem parameters, seed, ...)."""
-    columns = [*context, *(f.name for f in fields(CheckpointRecord))]
+    """Write dataclass rows to ``path``, each prefixed by ``context`` (problem parameters, ...)."""
+    columns = [*context, *(f.name for f in fields(record_type))]
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()

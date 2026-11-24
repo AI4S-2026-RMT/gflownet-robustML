@@ -37,3 +37,12 @@ def test_run_writes_metadata_and_results(cfg: DictConfig, tmp_path: Path) -> Non
     run(cfg, tmp_path)  # the default profile is the (fast) smoke experiment
     assert (tmp_path / METADATA_FILENAME).is_file()
     assert (tmp_path / "metrics.csv").is_file()
+
+
+def test_run_dispatches_to_the_runner_named_by_the_experiment_profile(tmp_path: Path) -> None:
+    GlobalHydra.instance().clear()
+    with initialize_config_dir(config_dir=str(CONFIG_DIR), version_base="1.3"):
+        sequence_cfg = compose(config_name="config", overrides=["experiment=sequence_smoke"])
+    run(sequence_cfg, tmp_path)
+    assert (tmp_path / "sequence.csv").is_file()
+    assert not (tmp_path / "metrics.csv").exists()
