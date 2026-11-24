@@ -8,9 +8,11 @@ import matplotlib
 
 matplotlib.use("Agg")  # no display needed; must precede the pyplot import
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.artist import Artist
 
 from gflownet_robustml.analysis.aggregate import COSTS, Curve
+from gflownet_robustml.analysis.sequence import SequenceCurve
 
 # Fixed colours so a method looks the same in every figure (Okabe-Ito, colour-blind safe).
 METHOD_COLORS = {
@@ -81,3 +83,104 @@ def plot_error_vs_cost(curves: list[Curve], d: int, cost: str, path: Path, title
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+MODE_STYLE = {"fresh": "--", "reuse": "-"}
+
+
+def _sequence_grid(
+    curves: list[SequenceCurve], d: int, step_length: float, draw, xlabel: str, path: Path
+) -> None:
+    """Shared layout for part B figures: rows gamma, columns tau, for one (d, step length)."""
+    selected = [c for c in curves if c.setting[0] == d and c.setting[3] == step_length]
+    if not selected:
+        raise ValueError(f"no sequence curves for d={d}, step_length={step_length}")
+    gammas = sorted({c.setting[1] for c in selected})
+    taus = sorted({c.setting[2] for c in selected})
+    fig, axes = plt.subplots(
+        len(gammas),
+        len(taus),
+        figsize=(max(3.4 * len(taus), 7.0), 2.7 * len(gammas)),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
+    for i, gamma in enumerate(gammas):
+        for j, tau in enumerate(taus):
+            ax = axes[i][j]
+            for curve in selected:
+                if curve.setting[1] == gamma and curve.setting[2] == tau:
+                    draw(ax, curve)
+            ax.set_yscale("log")
+            ax.grid(alpha=0.3)
+            if i == 0:
+                ax.set_title(rf"$\tau={tau:g}$", fontsize=10)
+            if j == 0:
+                ax.set_ylabel(rf"$\gamma={gamma:g}$" + "\nrelative error")
+            if i == len(gammas) - 1:
+                ax.set_xlabel(xlabel)
+    handles: dict[str, Artist] = {}
+    for ax in axes.ravel():
+        for handle, label in zip(*ax.get_legend_handles_labels(), strict=True):
+            handles.setdefault(label, handle)
+    fig.legend(
+        list(handles.values()),
+        list(handles),
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.965),
+        ncol=min(len(handles), 3),
+        frameon=False,
+        fontsize=8,
+    )
+    fig.suptitle(f"d = {d}, step length {step_length:g}", y=0.995, x=0.02, ha="left", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def plot_error_along_path(
+    curves: list[SequenceCurve], d: int, step_length: float, path: Path
+) -> None:
+    """Error of the averaged gradient at each predictor of the sequence.
+
+    Solid = reuse, dashed = fresh start; median over seeds, band = seed range.
+    """
+
+    def draw(ax, curve: SequenceCurve) -> None:
+        x = np.arange(len(curve.error))
+        color = METHOD_COLORS.get(curve.sampler)
+        ax.plot(
+            x, curve.error, MODE_STYLE.get(curve.mode, "-"), color=color, label=curve.method, lw=1.4
+        )
+        ax.fill_between(x, curve.error_low, curve.error_high, color=color, alpha=0.12)
+
+    _sequence_grid(curves, d, step_length, draw, "predictor step", path)
+
+
+def plot_cost_vs_error(curves: list[SequenceCurve], d: int, step_length: float, path: Path) -> None:
+    """Total loss evaluations over the whole path against the mean error over the path.
+
+    One point per arm (median over seeds, bars = seed range); filled = reuse, hollow = fresh.
+    """
+
+    def draw(ax, curve: SequenceCurve) -> None:
+        color = METHOD_COLORS.get(curve.sampler)
+        x, y = np.median(curve.total_loss_evaluations), np.median(curve.mean_error)
+        xerr = [[x - curve.total_loss_evaluations.min()], [curve.total_loss_evaluations.max() - x]]
+        yerr = [[y - curve.mean_error.min()], [curve.mean_error.max() - y]]
+        ax.errorbar(
+            x,
+            y,
+            xerr=xerr,
+            yerr=yerr,
+            fmt="o" if curve.mode == "reuse" else "s",
+            mfc=color if curve.mode == "reuse" else "white",
+            color=color,
+            ms=6,
+            capsize=2,
+            lw=1,
+            label=curve.method,
+        )
+        ax.set_xscale("log")
+
+    _sequence_grid(curves, d, step_length, draw, "total loss evaluations", path)

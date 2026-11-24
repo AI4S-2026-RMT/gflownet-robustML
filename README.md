@@ -101,6 +101,12 @@ Reads every `metrics.csv` below the first folder and writes, into the second: `c
 (median over seeds with min/max), `cost_to_target.csv` (cheapest checkpoint reaching a given
 relative error), and for each dimension `error_vs_loss_evaluations_d<d>.png` and
 `error_vs_seconds_d<d>.png` (panels: gamma by tau; lines: methods; bands: seed range).
+For part B results (folders containing `sequence.csv`, detected automatically) the same command
+writes `sequence_curves.csv` (error per predictor step), `arm_summary.csv` (total cost and mean error
+over the path per arm), `reuse_vs_fresh.csv` (median over seeds of the per-seed ratios reuse/fresh for
+loss evaluations, seconds and mean error; below 1 = reuse is cheaper / more accurate), and per
+dimension and step length `error_along_path_*.png` (error at each predictor; solid = reuse, dashed =
+fresh) and `cost_vs_error_*.png` (total cost against mean error; filled = reuse, hollow = fresh).
 Caveats: errors are against the exact enumeration; bands are seed ranges over different problem
 instances, not confidence intervals; "cost to target" uses the true error, so it is an oracle
 diagnostic, not a stopping rule. The exact coordinatewise sampler's cost does not depend on the
