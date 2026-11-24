@@ -41,9 +41,9 @@ methods:
   mcmc_joint_reuse:
     arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 256}
   gflownet_fresh:
-    arm: {mode: fresh, updates: 512, num_samples: 32}
+    arm: {mode: fresh, updates: 1024, num_samples: 32}
   gflownet_reuse:
-    arm: {mode: reuse, updates: 32, initial_updates: 512, num_samples: 32}
+    arm: {mode: reuse, updates: 64, initial_updates: 1024, num_samples: 32}
 
 # Proposed grid; run with `-m` (72 jobs). The step length is the "size of the predictor update".
 hydra:

@@ -36,9 +36,9 @@ methods:
   mcmc_joint_reuse:
     arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 16}
   gflownet_fresh:
-    arm: {mode: fresh, updates: 16, num_samples: 16}
+    arm: {mode: fresh, updates: 256, num_samples: 16}
   gflownet_reuse:
-    arm: {mode: reuse, updates: 4, initial_updates: 16, num_samples: 16}
+    arm: {mode: reuse, updates: 64, initial_updates: 256, num_samples: 16}
 
 # `-m` sweeps gamma, so the gamma = 0 case (exact coordinatewise sampler) is included.
 hydra:

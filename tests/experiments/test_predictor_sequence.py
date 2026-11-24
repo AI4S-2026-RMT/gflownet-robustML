@@ -134,7 +134,7 @@ def test_arm_updates_at_uses_initial_updates_only_for_the_first_reuse_step() -> 
 def test_arm_from_config() -> None:
     cfg = compose_config("experiment=sequence_study")
     arm = Arm.from_config(cfg.methods.gflownet_reuse.arm)
-    assert arm == Arm("reuse", updates=32, num_samples=32, initial_updates=512)
+    assert arm == Arm("reuse", updates=64, num_samples=32, initial_updates=1024)
     assert Arm.from_config(cfg.methods.exact_independent_fresh.arm).requires_separable
 
 
