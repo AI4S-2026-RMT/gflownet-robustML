@@ -1,0 +1,65 @@
+# @package _global_
+defaults:
+  - /classifier: snapshot
+name: section61-training
+experiment:
+  _target_: gflownet_robustml.experiments.training.run_training
+  seeds: [0, 1, 2]
+  dimensions: [8, 12]
+  gammas: [0, 1]
+  taus: [0.5]
+  steps: 30
+  step_size: 2
+  checkpoints: [0, 10, 20, 30]
+  methods:
+    erm:
+      sampler_name: clean
+    enumeration:
+      sampler_name: enumeration
+    exact_independent:
+      sampler_name: exact_independent
+      initial_updates: 0
+      updates: 0
+      samples: 512
+    importance_512:
+      sampler_name: importance
+      initial_updates: 0
+      updates: 0
+      samples: 512
+    importance_8192:
+      sampler_name: importance
+      initial_updates: 0
+      updates: 0
+      samples: 8192
+    mcmc_individual:
+      sampler_name: mcmc_individual
+      sampler: {steps_per_update: 1}
+      initial_updates: 128
+      updates: 16
+      samples: 512
+    mcmc_joint:
+      sampler_name: mcmc_joint
+      sampler: {steps_per_update: 1}
+      initial_updates: 128
+      updates: 16
+      samples: 512
+    gflownet_100:
+      sampler_name: gflownet
+      initial_updates: 3000
+      updates: 100
+      samples: 512
+    gflownet_500:
+      sampler_name: gflownet
+      initial_updates: 3000
+      updates: 500
+      samples: 512
+    gflownet_reweighted_100:
+      sampler_name: gflownet_reweighted
+      initial_updates: 3000
+      updates: 100
+      samples: 512
+    gflownet_reweighted_500:
+      sampler_name: gflownet_reweighted
+      initial_updates: 3000
+      updates: 500
+      samples: 512

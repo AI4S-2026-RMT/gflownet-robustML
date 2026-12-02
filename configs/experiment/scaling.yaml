@@ -1,0 +1,32 @@
+# @package _global_
+defaults:
+  - /classifier: snapshot
+  - /reference: independent
+name: section61-scaling
+experiment:
+  _target_: gflownet_robustml.experiments.grid.run_grid
+  seeds: [0, 1, 2]
+  dimensions: [32, 64]
+  gammas: [0]
+  taus: [0.5]
+  methods:
+    importance:
+      updates: [0]
+      samples: [128, 512, 2048, 8192]
+    exact_independent:
+      updates: [0]
+      samples: [128, 512, 2048, 8192]
+    mcmc_individual:
+      sampler: {steps_per_update: 1}
+      updates: [0, 64, 256, 1024, 2048]
+      samples: [512, 2048]
+    mcmc_joint:
+      sampler: {steps_per_update: 1}
+      updates: [0, 64, 256, 1024, 2048]
+      samples: [512, 2048]
+    gflownet:
+      updates: [0, 1000, 3000, 10000]
+      samples: [512, 2048]
+    gflownet_reweighted:
+      updates: [0, 1000, 3000, 10000]
+      samples: [512, 2048]

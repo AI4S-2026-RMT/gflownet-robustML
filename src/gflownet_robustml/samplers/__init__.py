@@ -5,6 +5,12 @@ Samplers are instantiated from hydra configs (``configs/sampler/*.yaml``) throug
 """
 
 from gflownet_robustml.samplers.base import Sampler, Samples
+from gflownet_robustml.samplers.categorical import (
+    CategoricalImportanceSampler,
+    CategoricalMetropolisSampler,
+    UniformLegalProposal,
+)
+from gflownet_robustml.samplers.categorical_gflownet import CategoricalGFlowNetSampler
 from gflownet_robustml.samplers.estimation import estimate_gradients
 from gflownet_robustml.samplers.exact_independent import ExactIndependentSampler
 from gflownet_robustml.samplers.gflownet import GFlowNetSampler
@@ -12,11 +18,15 @@ from gflownet_robustml.samplers.importance import ImportanceSampler
 from gflownet_robustml.samplers.mcmc import MetropolisSampler
 
 __all__ = [
+    "CategoricalGFlowNetSampler",
+    "CategoricalImportanceSampler",
+    "CategoricalMetropolisSampler",
     "ExactIndependentSampler",
     "GFlowNetSampler",
     "ImportanceSampler",
     "MetropolisSampler",
     "Sampler",
     "Samples",
+    "UniformLegalProposal",
     "estimate_gradients",
 ]

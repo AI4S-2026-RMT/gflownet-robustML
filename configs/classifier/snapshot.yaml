@@ -1,0 +1,2 @@
+_target_: gflownet_robustml.experiments.classifier.uniform_snapshot
+bound: 1.5

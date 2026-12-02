@@ -1,1 +1,1 @@
-"""Experiment runners that tie problems, samplers, reference and metrics together."""
+"""Reproducible experiment protocols; exact references remain evaluation-only."""
