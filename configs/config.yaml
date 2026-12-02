@@ -1,4 +1,5 @@
-# Root hydra config. Pick the experiment profile with `experiment=smoke|study`.
+# Root hydra config. Pick the experiment profile with `experiment=<name>` (configs/experiment/;
+# see the README for the two runner sets).
 defaults:
   - hydra: default
   - _self_

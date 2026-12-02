@@ -1,8 +1,17 @@
 # gflownet-robustML
 
 Learning discrete adversarial distributions with GFlowNets for entropy-regularized
-Wasserstein DRO (AI4Science course project). The paper source lives in
-[docs/overleaf/](docs/overleaf/).
+Wasserstein DRO (EPFL AI4Science course project). The paper source lives in
+[docs/overleaf/](docs/overleaf/); [docs/spec_6_1.md](docs/spec_6_1.md) translates its
+Section 6.1 (controlled classification with binary measurements) into what the code implements.
+
+The repository contains:
+
+- a shared core: problems, exact enumeration references, cost accounting and samplers
+  (exact coordinatewise, importance sampling, Metropolis MCMC, a conditional GFlowNet trained
+  with trajectory balance, optionally reweighted), plus categorical versions of the samplers;
+- two sets of Section 6.1 experiment runners (see [Two runner sets](#two-runner-sets));
+- the IMDB word-substitution application (Section 6.2).
 
 ## Setup
 
@@ -11,6 +20,13 @@ Requires [uv](https://docs.astral.sh/uv/). The virtual environment is created in
 ```sh
 uv sync
 uv run pre-commit install --install-hooks   # one-time: enable git hooks
+```
+
+Optional dependency groups, not needed for Section 6.1 or CI:
+
+```sh
+uv sync --group imdb       # transformers, for the IMDB application
+uv sync --group notebook   # jupyter, ipywidgets, pandas, for notebooks/
 ```
 
 ## Everyday commands
@@ -24,18 +40,41 @@ uv run pre-commit install --install-hooks   # one-time: enable git hooks
 | All commit hooks on all files | `uv run pre-commit run --all-files` |
 | Pre-push hooks (adds pytest) | `uv run pre-commit run --all-files --hook-stage pre-push` |
 
-## Running experiments
+## Two runner sets
 
-Runs are configured with [hydra](https://hydra.cc) (configs in [configs/](configs/)). The default
-experiment is part A of section 6.1 of the project description ([docs/spec_6_1.md](docs/spec_6_1.md)):
-gradient-estimation error against total cost, at one fixed predictor, for every sampler on the
-same problem instance.
+Runs are configured with [hydra](https://hydra.cc) (configs in [configs/](configs/)); pick a
+profile with `experiment=<name>`. Section 6.1 was implemented twice in parallel, and both
+versions are kept for now:
+
+| | Final-study runners | First-study runners |
+| --- | --- | --- |
+| Purpose | the study reported in the paper | reproduce [docs/results_6_1.md](docs/results_6_1.md) |
+| Profiles | `smoke`, `study` (part A), `sequence_smoke`, `sequence_study` (part B) | `fixed_smoke`, `fixed_study`, `grid`, `mcmc_budget`, `sequence`, `training`, `scaling`, `analyze` |
+| Code | `experiments/fixed_classifier.py`, `experiments/predictor_sequence.py`, `analysis/` | `experiments/{fixed,grid,sequence,training,analysis}.py` |
+| Entry point | profile sets `runner:` | profile sets `experiment._target_` |
+| Documented in | this README | [docs/experiments_6_1.md](docs/experiments_6_1.md) |
+
+Both use the same problems, samplers and cost-accounting rules. Their predictor snapshots are
+drawn differently, though, so individual instances differ between the two sets. New work goes into the final-study runners. The first-study runners will be
+removed once the final study covers what `docs/results_6_1.md` reports (robust training and the
+scaling control are not yet ported).
+
+Every job writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`; both gitignored),
+including hydra's `.hydra/` snapshot and a `metadata.json` (resolved config, seed, git commit and
+dirty flag, environment).
+
+## Section 6.1: final-study runners
+
+### Part A: gradient error vs. cost at a fixed predictor
+
+The default experiment. Gradient-estimation error against total cost, at one fixed predictor,
+for every sampler on the same problem instance.
 
 ```sh
 uv run gflownet-robustml                        # smoke profile, one tiny instance (seconds)
 uv run gflownet-robustml -m                     # smoke sweep over gamma in {0, 1}
-uv run gflownet-robustml -m experiment=fixed_study    # the proposed grid: d x gamma x tau x seed (108 jobs)
-uv run gflownet-robustml experiment=fixed_study problem.d=12 problem.gamma=1 problem.tau=0.1 seed=2
+uv run gflownet-robustml -m experiment=study    # the proposed grid: d x gamma x tau x seed (108 jobs)
+uv run gflownet-robustml experiment=study problem.d=12 problem.gamma=1 problem.tau=0.1 seed=2
 uv run gflownet-robustml --cfg job              # print the resolved config
 ```
 
@@ -47,29 +86,37 @@ For timing comparisons, limit BLAS threads too (the runner already sets one torc
 | Group | Contents |
 | --- | --- |
 | `problem/` | the binary-classification instance: `d`, `gamma`, `lam`, `tau`, `n`, `n_test` |
-| `predictor/` | how the fixed predictor snapshot is drawn |
-| `sampler/` | one yaml per method (exact independent, importance, MCMC individual/joint, GFlowNet) |
+| `predictor/` | how the fixed predictor snapshot is drawn (`classifier/` is the first-study equivalent) |
+| `sampler/` | one yaml per method: `exact_independent`, `importance`, `mcmc_individual`, `mcmc_joint`, `gflownet`, `gflownet_reweighted`, and `categorical_*` for IMDB |
 | `schedule/{smoke,study}/` | per-method budget: protocol (`fresh` or `continuing`) and checkpoints `(updates, num_samples)` |
+| `reference/` | the separable reference used by the first-study scaling control |
 | `experiment/` | profiles that combine the above and set the sweep grid |
 
 Adding a method: write the sampler class, add `configs/sampler/<name>.yaml` (its `_target_`) and
 a schedule per profile, and list it in the experiment profiles.
 
-**Outputs.** Each job writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`; both are
-gitignored):
+**GFlowNet variants.** `gflownet` weights its draws equally (the paper's estimator), so sampling
+costs no loss evaluations and any policy error becomes bias. `gflownet_reweighted` trains
+identically, then uses the policy as an importance-sampling proposal, weighting each draw by
+`R / P_w` with the exact path probability; this removes the policy's bias at `N * S` extra loss
+evaluations per estimate. Both use learning rate 1e-3 until the tuning sweep.
+
+**Outputs.**
 
 - `metrics.csv`: one row per method and checkpoint, with the problem parameters, cumulative cost
   (loss evaluations, gradient evaluations, wall-clock seconds) and the two gradient errors, plus
   diagnostics where they apply (importance-sampling ESS fraction, MCMC acceptance rate, GFlowNet
   training loss).
 - `reference.yaml`, `reference.npz`: exact objective and gradients, and the predictor snapshot.
-- `metadata.json`, `.hydra/`: resolved config, seed, git commit and dirty flag, environment.
 
 **How cost is measured.** Methods receive a wrapper that counts every loss evaluation, so nothing
-is self-reported: a loss evaluation is one row passed to `loss`/`log_weight`; gradient evaluations are
-counted separately. A checkpoint's cost is the setup/training prefix plus one gradient estimate. The
-exact reference and error computations are never charged. Gradients here are analytic for a toy
-model, so wall-clock times do not represent neural-network backpropagation costs.
+is self-reported: a loss evaluation is one row passed to `loss`/`log_weight`; gradient evaluations
+are counted separately. A checkpoint's cost is the setup/training prefix plus one gradient estimate,
+including any loss evaluations the sampler makes while sampling (the reweighted GFlowNet's
+log-weights). Under the `continuing` protocol that estimate is charged to its own checkpoint only,
+never carried into later ones. The exact reference and error computations are never charged.
+Gradients here are analytic for a toy model, so wall-clock times do not represent neural-network
+backpropagation costs.
 
 ### Part B: tracking a predictor sequence (fresh start vs. reuse)
 
@@ -88,9 +135,10 @@ arm. Output `sequence.csv` has one row per arm and predictor with the cost of th
 cumulative cost, the gradient errors against the exact reference at that predictor, and the
 objective and realised step length of the sequence; `path.npz` holds the predictors and exact
 gradients. Every step is charged for its own gradient estimate, as a training loop would need it.
-This sequence uses the exact gradient; robust training with the samplers' own gradients is part C.
+This sequence uses the exact gradient; robust training with the samplers' own gradients (part C)
+currently exists only in the first-study `training` profile.
 
-## Analysing results
+### Analysing results
 
 ```sh
 uv run gflownet-robustml-report multirun/study/<date>/<time> reports/study
@@ -112,30 +160,32 @@ instances, not confidence intervals; "cost to target" uses the true error, so it
 diagnostic, not a stopping rule. The exact coordinatewise sampler's cost does not depend on the
 sample count, so its curve is vertical in the loss-evaluation plots.
 
-The Section 6.1 runners support fixed-predictor comparisons, common predictor
-sequences with fresh starts versus reuse, robust training, and a separable scaling
-control. Start with `uv run gflownet-robustml experiment=fixed_smoke`.
-See [the experimental protocol](docs/experiments_6_1.md) for full commands,
-cost-accounting rules, configurations and interpretation limits.
-The first completed study is described in [the results report](docs/results_6_1.md).
+## Section 6.1: first-study runners
 
-Plot the current Section 6.1 results and the large IMDB benchmark in the
-[results notebook](notebooks/results.ipynb):
+The first completed study covers fixed predictors, a matched-budget MCMC check, predictor
+sequences, robust training, a separable scaling control at d = 32, 64 and a network-capacity
+diagnostic. [docs/experiments_6_1.md](docs/experiments_6_1.md) has the commands, cost rules and
+interpretation limits, and [docs/results_6_1.md](docs/results_6_1.md) the results. For example:
 
 ```sh
-uv run --group notebook jupyter lab notebooks/results.ipynb
+uv run gflownet-robustml experiment=fixed_smoke
+uv run gflownet-robustml experiment=grid hydra.run.dir=outputs/section61-v2/fixed-grid
 ```
 
-The older [interactive explorer](notebooks/section61_explorer.ipynb) also runs small new
-experiments. Its saved-result panels read the first study (`outputs/section61/`), from
-before the GFlowNet fix. New experiments start only when you press its Run button and
-are saved under `outputs/section61/notebook/live/`.
-Notebook dependencies are optional; the ordinary environment and CI use the default groups.
+The [results notebook](notebooks/results.ipynb) plots that study and the large IMDB benchmark
+from saved outputs (`uv run --group notebook jupyter lab notebooks/results.ipynb`); see
+[notebooks/README.md](notebooks/README.md). The older
+[interactive explorer](notebooks/section61_explorer.ipynb) reads the study before the GFlowNet fix
+and can run small new experiments.
 
-The IMDB application has an [enumerable gradient benchmark](docs/imdb_restricted.md)
+## Section 6.2: IMDB word substitutions
+
+Needs `uv sync --group imdb`. The application has an
+[enumerable gradient benchmark](docs/imdb_restricted.md),
 a [larger exact benchmark](docs/imdb_medium.md) with hundreds of variants per review,
 a [large exact benchmark](docs/imdb_large.md) with about 99k variants and matched budgets,
-and an [end-to-end BERT training-size grid](docs/imdb_full.md) using the full substitution space.
+and an [end-to-end BERT training-size grid](docs/imdb_full.md) using the full substitution space
+(profiles `imdb_restricted`, `imdb_medium`, `imdb_large`, `imdb_full`).
 
 ## Checks
 
@@ -149,12 +199,13 @@ and an [end-to-end BERT training-size grid](docs/imdb_full.md) using the full su
 ## Layout
 
 ```
-src/gflownet_robustml/   library code (cli.py = hydra entry point; problems, samplers,
-                         reference, metrics, experiments, analysis)
+src/gflownet_robustml/   library code: cli.py (hydra entry point), problems/, reference/,
+                         metrics/, samplers/, experiments/, analysis/, imdb/
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
-docs/                    documentation; docs/spec_6_1.md is the experiment spec,
-                         docs/overleaf holds the paper source
+notebooks/               result notebooks (optional `notebook` group)
+docs/                    spec_6_1.md (experiment spec), experiments_6_1.md and results_6_1.md
+                         (first study), imdb_*.md (Section 6.2); docs/overleaf holds the paper
 docs/tex/                LaTeX versions of docs/*.md and main.tex (generated)
 ```
 
