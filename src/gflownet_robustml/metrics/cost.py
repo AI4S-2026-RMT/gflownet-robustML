@@ -10,8 +10,10 @@ cannot forget (or choose) what to count. Charging rules:
 * ``change_cost`` and the constants are free.
 
 A method's cost includes everything it needs: setup, training, burn-in and rejected proposals.
-Work that is only for evaluation (exact references, intermediate diagnostic estimates) runs
-inside :meth:`CostTracker.paused`, which excludes it from both counts and wall-clock time.
+Work that is only for evaluation (exact references, error computation) runs inside
+:meth:`CostTracker.paused`, which excludes it from both counts and wall-clock time. Work that
+must be charged to one result but not carried into later ones (a checkpoint's gradient estimate
+while a sampler keeps training) runs inside :meth:`CostTracker.side_cost`.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from gflownet_robustml.problems.base import Array, CategoricalProblem, IntArray, Problem
 
@@ -46,6 +48,13 @@ class CostSnapshot:
             self.gradient_evaluations - other.gradient_evaluations,
             self.seconds - other.seconds,
         )
+
+
+@dataclass
+class SideCost:
+    """Cost of a :meth:`CostTracker.side_cost` block, filled in when the block exits."""
+
+    cost: CostSnapshot = field(default_factory=lambda: CostSnapshot(0, 0, 0.0))
 
 
 class CostTracker:
@@ -92,6 +101,27 @@ class CostTracker:
             self._pause_depth -= 1
             if self._pause_depth == 0:
                 self._running_since = self._clock()
+
+    @contextmanager
+    def side_cost(self) -> Iterator[SideCost]:
+        """Measure the enclosed work, then remove it from this tracker's running totals.
+
+        The block is charged normally while it runs (so every evaluation the sampler makes is
+        seen, whichever problem object it goes through), and on exit its evaluations and time
+        are moved out of the tracker into the yielded :class:`SideCost`. Later snapshots are
+        therefore as if the block never ran. Paused sections inside the block stay uncharged.
+        """
+        if self._pause_depth:
+            raise RuntimeError("side_cost inside a paused section would measure nothing")
+        before = self.snapshot()
+        result = SideCost()
+        try:
+            yield result
+        finally:
+            result.cost = self.snapshot() - before
+            self._loss_evaluations -= result.cost.loss_evaluations
+            self._gradient_evaluations -= result.cost.gradient_evaluations
+            self._elapsed -= result.cost.seconds
 
 
 class CountingProblem:

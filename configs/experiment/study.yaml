@@ -11,6 +11,8 @@ defaults:
   - /schedule/study@methods.mcmc_joint.schedule: mcmc_joint
   - /sampler@methods.gflownet.sampler: gflownet
   - /schedule/study@methods.gflownet.schedule: gflownet
+  - /sampler@methods.gflownet_reweighted.sampler: gflownet_reweighted
+  - /schedule/study@methods.gflownet_reweighted.schedule: gflownet
   - _self_
 
 name: study

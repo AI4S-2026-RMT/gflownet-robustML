@@ -21,6 +21,7 @@ METHOD_COLORS = {
     "mcmc_individual": "#56B4E9",
     "mcmc_joint": "#0072B2",
     "gflownet": "#D55E00",
+    "gflownet_reweighted": "#CC79A7",
 }
 COST_LABELS = {"loss_evaluations": "loss evaluations", "seconds": "wall-clock seconds"}
 

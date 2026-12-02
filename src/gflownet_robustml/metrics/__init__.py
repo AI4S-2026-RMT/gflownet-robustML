@@ -5,6 +5,7 @@ from gflownet_robustml.metrics.cost import (
     CostTracker,
     CountingCategoricalProblem,
     CountingProblem,
+    SideCost,
 )
 from gflownet_robustml.metrics.diagnostics import effective_sample_size
 from gflownet_robustml.metrics.errors import GradientErrors, gradient_errors
@@ -15,6 +16,7 @@ __all__ = [
     "CountingCategoricalProblem",
     "CountingProblem",
     "GradientErrors",
+    "SideCost",
     "effective_sample_size",
     "gradient_errors",
 ]

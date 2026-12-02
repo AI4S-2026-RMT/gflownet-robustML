@@ -213,6 +213,21 @@ def test_gflownet_reuse_continues_training_across_predictors(
     assert all(np.isfinite(r.training_loss) for r in records)
 
 
+def test_gflownet_reweighted_reuse_pays_its_log_weights_at_every_predictor(
+    problem: BinaryClassificationProblem, path: PredictorPath
+) -> None:
+    batch, samples = 16, 20
+    arm = Arm("reuse", updates=3, num_samples=samples, initial_updates=8)
+    rows = {}
+    for reweight in (False, True):
+        factory = lambda p, rng, r=reweight: GFlowNetSampler(p, rng, batch_size=batch, reweight=r)  # noqa: E731
+        rows[reweight] = run_arm("g", problem, path, arm, factory, rng_for)
+    # identical training (same seed); the reweighted estimate adds N * S log-weights per step
+    assert [r.loss_evaluations for r in rows[True]] == [
+        r.loss_evaluations + N * samples for r in rows[False]
+    ]
+
+
 class OracleSampler(Sampler):
     """Test-only sampler that draws exactly from the enumerated target at the *given* theta."""
 
@@ -264,8 +279,8 @@ def read_rows(path: Path) -> list[dict[str, str]]:
 def test_experiment_writes_results_and_skips_methods_that_do_not_apply(tmp_path: Path) -> None:
     records = run_experiment(compose_config(*SMALL, "problem.gamma=1"), tmp_path)
     rows = read_rows(tmp_path)
-    # 5 arms (exact_independent_fresh is skipped at gamma = 1) x 4 predictors
-    assert len(rows) == len(records) == 5 * 4
+    # 7 arms (exact_independent_fresh is skipped at gamma = 1) x 4 predictors
+    assert len(rows) == len(records) == 7 * 4
     assert "exact_independent_fresh" not in {r["method"] for r in rows}
     assert {"d", "gamma", "tau", "seed", "steps", "step_length", "mode", "step"} <= set(rows[0])
     saved = np.load(tmp_path / "path.npz")

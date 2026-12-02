@@ -10,6 +10,8 @@ defaults:
   - /sampler@methods.mcmc_joint_reuse.sampler: mcmc_joint
   - /sampler@methods.gflownet_fresh.sampler: gflownet
   - /sampler@methods.gflownet_reuse.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted_fresh.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_reuse.sampler: gflownet_reweighted
   - _self_
 
 name: sequence_smoke
@@ -38,6 +40,10 @@ methods:
   gflownet_fresh:
     arm: {mode: fresh, updates: 256, num_samples: 16}
   gflownet_reuse:
+    arm: {mode: reuse, updates: 64, initial_updates: 256, num_samples: 16}
+  gflownet_reweighted_fresh:
+    arm: {mode: fresh, updates: 256, num_samples: 16}
+  gflownet_reweighted_reuse:
     arm: {mode: reuse, updates: 64, initial_updates: 256, num_samples: 16}
 
 # `-m` sweeps gamma, so the gamma = 0 case (exact coordinatewise sampler) is included.

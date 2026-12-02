@@ -82,6 +82,40 @@ def test_pause_is_released_after_an_exception() -> None:
     assert counting.tracker.snapshot().loss_evaluations == 2
 
 
+def test_side_cost_is_measured_then_removed_from_the_running_totals() -> None:
+    counting, problem, clock = make_counting()
+    tracker = counting.tracker
+    theta = np.zeros(problem.d)
+    obs, x = batch(problem, 4)
+    clock.now = 1.0
+    counting.log_weight(theta, obs, x)  # 4 evaluations, 1 s before the block
+    with tracker.side_cost() as side:
+        clock.now = 3.0
+        counting.log_weight(theta, obs, x)
+        counting.loss_gradient(theta, obs[:2], x[:2])
+        with tracker.paused():  # still excluded inside a side block
+            clock.now = 10.0
+            counting.loss(theta, obs, x)
+        clock.now = 11.0
+    assert (side.cost.loss_evaluations, side.cost.gradient_evaluations) == (4, 2)
+    assert side.cost.seconds == pytest.approx(3.0)  # 1 -> 3 and 10 -> 11
+    clock.now = 12.0  # 1 more counted second after the block
+    after = tracker.snapshot()
+    assert (after.loss_evaluations, after.gradient_evaluations) == (4, 0)
+    assert after.seconds == pytest.approx(2.0)
+
+
+def test_side_cost_is_removed_after_an_exception_and_refused_while_paused() -> None:
+    counting, problem, _ = make_counting()
+    obs, x = batch(problem, 3)
+    with pytest.raises(RuntimeError), counting.tracker.side_cost():
+        counting.loss(np.zeros(problem.d), obs, x)
+        raise RuntimeError
+    assert counting.tracker.snapshot().loss_evaluations == 0
+    with pytest.raises(RuntimeError), counting.tracker.paused(), counting.tracker.side_cost():
+        pass
+
+
 def test_counting_problem_cannot_enumerate() -> None:
     counting, _, _ = make_counting()
     assert not hasattr(counting, "perturbations")
