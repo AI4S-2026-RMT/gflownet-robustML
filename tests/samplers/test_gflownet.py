@@ -91,14 +91,10 @@ def test_training_matches_the_exact_distribution_and_gradients() -> None:
 def test_per_step_logits_learn_a_separable_target_that_a_shared_logit_does_not() -> None:
     # gamma = 0: the exact policy for bit j depends only on (x_hat_j, y_j). After 400 updates the
     # per-step outputs reach max TV <= 0.03 on seeds 0-2, while one shared logit stays at mean
-    # TV >= 0.53 (measured); this guards the output-layer design choice. The thresholds were
-    # measured at learning_rate=1e-3, so it is pinned here: at the 1e-2 default the shared logit
-    # learns faster (mean TV ~0.40) and the margin disappears.
+    # TV >= 0.53 (measured); this guards the output-layer design choice.
     problem, counting, theta = setup(d=12, n=8, gamma=0.0, tau=0.5)
-    per_step = GFlowNetSampler(counting, np.random.default_rng(0), learning_rate=1e-3)
-    shared = GFlowNetSampler(
-        counting, np.random.default_rng(0), learning_rate=1e-3, per_step_logits=False
-    )
+    per_step = GFlowNetSampler(counting, np.random.default_rng(0))
+    shared = GFlowNetSampler(counting, np.random.default_rng(0), per_step_logits=False)
     for _ in range(400):
         per_step.update(theta)
         shared.update(theta)

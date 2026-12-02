@@ -72,7 +72,7 @@ class GFlowNetSampler(Sampler):
         problem: Problem,
         rng: np.random.Generator,
         hidden: Sequence[int] = (64, 64),
-        learning_rate: float = 1e-2,
+        learning_rate: float = 1e-3,
         batch_size: int = 128,
         grad_clip: float = 10.0,
         exploration: float = 0.1,
