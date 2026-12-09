@@ -56,3 +56,20 @@ def test_training_excludes_test_and_reference_costs(tmp_path: Path) -> None:
     data = np.load(next(tmp_path.glob("predictor_*.npz")))
     assert data["theta"].shape == (3, 5)
     assert np.max(np.abs(data["theta"])) <= 2
+
+
+def test_hard_training_profile_runs_every_method(tmp_path: Path) -> None:
+    cfg = _config("training_hard")
+    cfg.experiment.gammas = [1]
+    cfg.experiment.steps = 1
+    cfg.experiment.checkpoints = [0, 1]
+    for settings in cfg.experiment.methods.values():
+        if "samples" in settings:  # tiny budgets: this only checks the profile is valid
+            settings.initial_updates = min(int(settings.initial_updates), 2)
+            settings.updates = min(int(settings.updates), 1)
+            settings.samples = 8  # a multiple of the MCMC chain count
+    run(cfg, tmp_path)
+    with (tmp_path / "metrics.csv").open() as handle:
+        rows = list(csv.DictReader(handle))
+    assert {r["method"] for r in rows} == set(cfg.experiment.methods)
+    assert len(rows) == 2 * len(cfg.experiment.methods)

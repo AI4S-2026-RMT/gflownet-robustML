@@ -1,0 +1,86 @@
+# @package _global_
+# Pilot for part C (robust training) on hard instances, using the first-study training runner.
+# In `training`, every sampler reached the exact-gradient predictor (docs/results_6_1.md), so it
+# cannot tell whether better sampling gives better robust predictors. This pilot uses the
+# settings where fixed-predictor gradient errors differ most between samplers (tau = 0.1,
+# gamma >= 1) and adds a low-budget tier for each sampler, so that gradient noise and GFlowNet
+# bias are large enough to move the predictor.
+#
+# Approximate loss evaluations per training step with N = 64 (exact counts are in metrics.csv):
+#   low tier:  importance_128 8k, mcmc_individual_64 5k, gflownet_300 2.6k (+8k reweighted)
+#   high tier: importance_2048 131k, mcmc_individual 41k, mcmc_joint 41k,
+#              gflownet 13k (+33k reweighted); the GFlowNets also pay 3,000 (high) or
+#              300 (low) initial updates once (384k / 38k).
+# Compare methods at matched cumulative cost, not at matched steps.
+#
+# Runs at d = 12 (cheap enumeration of both train and test objectives at every checkpoint).
+# d = 16 costs about a minute of enumeration per checkpoint and method, so run it with fewer
+# checkpoints: `experiment.dimensions=[16] experiment.checkpoints=[0,30]`.
+defaults:
+  - /classifier: snapshot
+name: section61-training-hard
+experiment:
+  _target_: gflownet_robustml.experiments.training.run_training
+  seeds: [0, 1, 2]
+  dimensions: [12]
+  gammas: [1, 2]
+  taus: [0.1]
+  steps: 30
+  step_size: 2
+  checkpoints: [0, 5, 10, 20, 30]
+  methods:
+    # controls: clean ERM and exact-gradient robust training (finite-iteration, not an optimum)
+    erm:
+      sampler_name: clean
+    enumeration:
+      sampler_name: enumeration
+    # low tier
+    importance_128:
+      sampler_name: importance
+      initial_updates: 0
+      updates: 0
+      samples: 128
+    mcmc_individual_64:
+      sampler_name: mcmc_individual
+      sampler: {steps_per_update: 1}
+      initial_updates: 16
+      updates: 2
+      samples: 64
+    gflownet_300:
+      sampler_name: gflownet
+      initial_updates: 300
+      updates: 20
+      samples: 128
+    gflownet_reweighted_300:
+      sampler_name: gflownet_reweighted
+      initial_updates: 300
+      updates: 20
+      samples: 128
+    # high tier (as in `training`)
+    importance_2048:
+      sampler_name: importance
+      initial_updates: 0
+      updates: 0
+      samples: 2048
+    mcmc_individual:
+      sampler_name: mcmc_individual
+      sampler: {steps_per_update: 1}
+      initial_updates: 128
+      updates: 16
+      samples: 512
+    mcmc_joint:
+      sampler_name: mcmc_joint
+      sampler: {steps_per_update: 1}
+      initial_updates: 128
+      updates: 16
+      samples: 512
+    gflownet:
+      sampler_name: gflownet
+      initial_updates: 3000
+      updates: 100
+      samples: 512
+    gflownet_reweighted:
+      sampler_name: gflownet_reweighted
+      initial_updates: 3000
+      updates: 100
+      samples: 512
