@@ -8,12 +8,13 @@ checkpoints ``(updates, num_samples)`` and a protocol:
   ``update`` ``updates`` times, draw ``num_samples`` per observation, estimate the gradient.
 * ``continuing``: one sampler is trained further between checkpoints (``updates`` is the cumulative
   count), and its estimate is taken from the current state. Use it for methods whose training is
-  the dominant cost and whose ``sample`` evaluates no losses (the GFlowNet).
+  the dominant cost (the GFlowNet, plain or reweighted).
 
 A checkpoint's cost is **setup/training prefix plus one gradient estimate**. Under ``continuing``
-the estimate is computed on the side, so its cost is added to that checkpoint's row only and
-never carried into later checkpoints; the exact reference and error computation are never
-charged. Wall-clock times are for one process; see the README about thread settings.
+the estimate runs inside :meth:`CostTracker.side_cost`: everything it evaluates (including the
+reweighted GFlowNet's ``N * S`` log-weights inside ``sample``) is charged to that checkpoint's row
+only and never carried into later checkpoints. The exact reference and error computation are
+never charged. Wall-clock times are for one process; see the README about thread settings.
 """
 
 from __future__ import annotations
@@ -82,7 +83,8 @@ class Schedule:
         )
 
 
-def _diagnostics(sampler: Sampler, samples: Samples) -> dict[str, float]:
+def sampler_diagnostics(sampler: Sampler, samples: Samples) -> dict[str, float]:
+    """Method-specific diagnostics for a row (NaN where they do not apply)."""
     ess = NAN
     if samples.log_weights is not None:
         ess = float(effective_sample_size(samples.log_weights).mean()) / samples.x.shape[1]
@@ -131,28 +133,28 @@ def run_method(
                 sampler.update(theta)
             samples = sampler.sample(theta, cp.num_samples)
             estimate = estimate_gradients(counting, theta, samples)
-            record(i, cp, tracker.snapshot(), estimate, _diagnostics(sampler, samples))
+            record(i, cp, tracker.snapshot(), estimate, sampler_diagnostics(sampler, samples))
         return records
 
-    train_tracker = CostTracker()
-    sampler = factory(CountingProblem(problem, train_tracker), rng_for_checkpoint(0))
+    tracker = CostTracker()
+    counting = CountingProblem(problem, tracker)
+    sampler = factory(counting, rng_for_checkpoint(0))
     done = 0
     for i, cp in enumerate(schedule.checkpoints):
         for _ in range(cp.updates - done):
             sampler.update(theta)
         done = cp.updates
-        prefix = train_tracker.snapshot()
-        estimate_tracker = CostTracker()
-        estimate_problem = CountingProblem(problem, estimate_tracker)
-        with train_tracker.paused():  # the side estimate must not leak into later checkpoints
+        prefix = tracker.snapshot()
+        # Charged to this checkpoint only. Not `paused()`: `sample` may evaluate losses itself
+        # (the reweighted GFlowNet does), and those must be counted.
+        with tracker.side_cost() as side:
             samples = sampler.sample(theta, cp.num_samples)
-            estimate = estimate_gradients(estimate_problem, theta, samples)
-        cost = prefix + estimate_tracker.snapshot()
-        record(i, cp, cost, estimate, _diagnostics(sampler, samples))
+            estimate = estimate_gradients(counting, theta, samples)
+        record(i, cp, prefix + side.cost, estimate, sampler_diagnostics(sampler, samples))
     return records
 
 
-def _warm_up_torch() -> None:
+def warm_up_torch() -> None:
     """Run a tiny training step so one-time torch start-up costs are not charged to whichever
     method happens to run first. The first Adam step alone takes over a second (lazy imports)."""
     layer = torch.nn.Linear(4, 4)
@@ -165,7 +167,7 @@ def _warm_up_torch() -> None:
 def run_experiment(cfg: DictConfig, output_dir: Path) -> list[CheckpointRecord]:
     """Run every method in ``cfg.methods`` on the instance described by ``cfg``; write results."""
     torch.set_num_threads(int(cfg.torch_threads))
-    _warm_up_torch()
+    warm_up_torch()
     seed = int(cfg.seed)
     problem = instantiate(cfg.problem)
     theta = instantiate(cfg.predictor, d=problem.num_parameters, rng=make_rng(seed, THETA_STREAM))

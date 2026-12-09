@@ -1,0 +1,229 @@
+"""Paired sampler comparison on a common path of exactly evaluated IMDB classification heads.
+
+Reviews come from :mod:`.data`. A frozen IMDB-trained BERT encodes every legal variant once
+(:mod:`.encoder`, cached on disk), and the robust problem is a
+:class:`~gflownet_robustml.problems.CachedHeadProblem` on those features. The predictor path
+is generated once, outside all sampler costs: ``heads`` linear heads, starting from the
+checkpoint's own head, each after the first obtained by an exact robust-gradient step of size
+``head_step``.
+
+Every method is a shared categorical sampler (``configs/sampler/<sampler>.yaml`` plus
+``overrides``). At each head it receives ``updates`` adaptation steps and then makes one
+estimate from ``samples`` draws per review. ``reuse`` keeps the sampler across heads.
+``fresh`` rebuilds it at every head after the first, from a new random stream with the same
+per-head budget, so the first head is identical in both modes. A method may restrict its
+``modes`` (stateless importance sampling runs once). Costs come from one ``CostTracker`` per
+method run and accumulate across heads, including sampler construction; reference statistics,
+diagnostics and file output are excluded.
+
+Head-loss queries are cached dot products standing in for BERT forward passes, so wall-clock
+times are not BERT timings.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import time
+from dataclasses import asdict
+from importlib.metadata import version
+from pathlib import Path
+
+import numpy as np
+import torch
+from hydra.utils import instantiate
+from omegaconf import DictConfig, OmegaConf
+
+from gflownet_robustml.metrics import CostTracker, CountingCategoricalProblem, gradient_errors
+from gflownet_robustml.problems import CachedHeadProblem
+from gflownet_robustml.reference import conditional_distribution, enumerate_reference
+from gflownet_robustml.samplers import Sampler, Samples, estimate_gradients
+
+from .data import Review, load_reviews
+from .encoder import encode
+
+CONFIG_ROOT = Path(__file__).resolve().parents[3] / "configs"
+MODES = ("reuse", "fresh")
+
+
+def build_problem(
+    reviews: list[Review], features: list[np.ndarray], lam: float, epsilon: float
+) -> CachedHeadProblem:
+    """The exact head problem; ``features[i]`` rows follow ``reviews[i].states()``."""
+    return CachedHeadProblem(
+        features,
+        labels=[r.label for r in reviews],
+        arity=[[len(c) for c in r.choices] for r in reviews],
+        max_changes=[r.cap for r in reviews],
+        lam=lam,
+        epsilon=epsilon,
+    )
+
+
+def run(cfg: DictConfig, output_dir: Path) -> None:
+    """Select reviews, load or compute features, then run :func:`run_benchmark`."""
+    c = cfg.experiment
+    started = time.perf_counter()
+    reviews = load_reviews(c, int(cfg.seed))
+    (output_dir / "reviews.json").write_text(json.dumps([asdict(r) for r in reviews], indent=2))
+    prepare_time = time.perf_counter() - started
+    started = time.perf_counter()
+    device = str(c.get("encoder_device", "cpu"))
+    features, initial, cached = _cached_features(reviews, Path(c.assets), device)
+    encoder_time = time.perf_counter() - started
+    problem = build_problem(reviews, features, c.lam, c.epsilon)
+    preparation = {
+        "dataset": "Stanford IMDB, fast.ai mirror, labeled test split as observations",
+        "encoder": "jongador/bert-imdb-512@a649e72096531e5a5919acb652e1881fda30c160",
+        "encoder_config_sha256": _model_digest(Path(c.assets) / "bert"),
+        "synonyms": "Mivg/robust_transformers IMDB/synonyms_dev.pkl",
+        "transformers": version("transformers"),
+        "torch_threads": torch.get_num_threads(),
+        "n_reviews": problem.num_observations,
+        "encoder_rows": int(sum(len(f) for f in features)),
+        "preparation_seconds": prepare_time,
+        "encoder_seconds": encoder_time,
+        "features_from_cache": cached,
+        "encoder_device": device,
+        "support_sizes": [len(f) for f in features],
+    }
+    (output_dir / "preparation.json").write_text(json.dumps(preparation, indent=2))
+    run_benchmark(cfg, problem, initial, output_dir)
+
+
+def run_benchmark(
+    cfg: DictConfig, problem: CachedHeadProblem, initial: np.ndarray, output_dir: Path
+) -> None:
+    """The exact head path, then every method and mode on it; writes ``metrics.csv``."""
+    c = cfg.experiment
+    if min(c.samples, c.heads) < 1 or c.head_step < 0:
+        raise ValueError("need samples >= 1, heads >= 1 and head_step >= 0")
+    heads, theta = [], np.asarray(initial, dtype=np.float64)
+    for _ in range(int(c.heads)):
+        reference = enumerate_reference(problem, theta)
+        targets = [
+            conditional_distribution(problem, theta, i).probabilities
+            for i in range(problem.num_observations)
+        ]
+        heads.append((theta, reference.gradients, targets))
+        theta = theta - c.head_step * reference.average_gradient
+    np.savez_compressed(
+        output_dir / "reference.npz",
+        heads=[h[0] for h in heads],
+        gradients=[h[1] for h in heads],
+        probabilities=[np.concatenate(h[2]) for h in heads],
+    )
+    with (output_dir / "metrics.csv").open("w", newline="") as handle:
+        writer = None
+        for seed in c.seeds:
+            for name, method in c.methods.items():
+                modes = list(method.get("modes", MODES))
+                if int(method.updates) < 0 or not set(modes) <= set(MODES):
+                    raise ValueError(f"{name}: need updates >= 0 and modes in {MODES}")
+                sampler_cfg = OmegaConf.load(CONFIG_ROOT / "sampler" / f"{method.sampler}.yaml")
+                for key, value in method.get("overrides", {}).items():
+                    sampler_cfg[key] = value
+                for mode in modes:
+                    tracker = CostTracker()
+                    counting = CountingCategoricalProblem(problem, tracker)
+                    sampler: Sampler | None = None
+                    for t, (theta, exact, targets) in enumerate(heads):
+                        if sampler is None or mode == "fresh":
+                            stream = [int(cfg.seed), int(seed), *([t] if t else [])]
+                            rng = np.random.default_rng(stream)
+                            sampler = instantiate(sampler_cfg, problem=counting, rng=rng)
+                        assert sampler is not None
+                        for _ in range(int(method.updates)):
+                            sampler.update(theta)
+                        samples = sampler.sample(theta, int(c.samples))
+                        estimate = estimate_gradients(counting, theta, samples)
+                        cost = tracker.snapshot()
+                        with tracker.paused():
+                            row = {
+                                "method": name,
+                                "mode": mode,
+                                "seed": seed,
+                                "head": t,
+                                **_diagnostics(problem, sampler, samples, estimate, exact, targets),
+                                "loss_evaluations": cost.loss_evaluations,
+                                "gradient_evaluations": cost.gradient_evaluations,
+                                "seconds": cost.seconds,
+                            }
+                            np.savez_compressed(
+                                output_dir / f"{name}_{mode}_seed{seed}_head{t}.npz",
+                                estimate=estimate,
+                                states=samples.x,
+                                weights=samples.weights,
+                            )
+                            if writer is None:
+                                writer = csv.DictWriter(handle, fieldnames=list(row))
+                                writer.writeheader()
+                            writer.writerow(row)
+                            handle.flush()
+
+
+def _diagnostics(
+    problem: CachedHeadProblem,
+    sampler: Sampler,
+    samples: Samples,
+    estimate: np.ndarray,
+    exact: np.ndarray,
+    targets: list[np.ndarray],
+) -> dict[str, float]:
+    """Gradient errors, weighted-sample TV and, for learned samplers, exact policy TV."""
+    errors = gradient_errors(estimate, exact)
+    n, s, d = samples.x.shape
+    index = problem.variant_index(np.repeat(np.arange(n), s), samples.x.reshape(-1, d))
+    weights = samples.weights
+    log_probability = getattr(sampler, "log_probability", None)
+    empirical_tv, policy_tv = [], []
+    for i, target in enumerate(targets):
+        empirical = np.bincount(index[i * s : (i + 1) * s], weights[i], minlength=len(target))
+        empirical_tv.append(0.5 * np.abs(empirical - target).sum())
+        if log_probability is not None:
+            states = problem.perturbations(i)
+            policy = np.exp(log_probability(np.full(len(states), i), states))
+            policy_tv.append(0.5 * np.abs(policy - target).sum())
+    return {
+        "averaged_relative_error": errors.averaged,
+        "per_review_relative_error": errors.per_observation,
+        "absolute_error": float(np.linalg.norm((estimate - exact).mean(axis=0))),
+        "reference_norm": float(np.linalg.norm(exact.mean(axis=0))),
+        "empirical_tv": float(np.mean(empirical_tv)),
+        "policy_tv": float(np.mean(policy_tv)) if policy_tv else float("nan"),
+    }
+
+
+def _cached_features(
+    reviews: list[Review], assets: Path, device: str = "cpu"
+) -> tuple[list[np.ndarray], np.ndarray, bool]:
+    """Encode every legal variant once per (review set, checkpoint); later runs load the cache.
+
+    The key hashes the exact reviews, sites and candidate lists together with the checkpoint
+    file digests, so any change in selection or model produces a new cache entry.
+    """
+    key = hashlib.sha256(
+        json.dumps(
+            [[asdict(r) for r in reviews], _model_digest(assets / "bert")], sort_keys=True
+        ).encode()
+    ).hexdigest()[:20]
+    path = assets / "feature-cache" / f"{key}.npz"
+    if path.exists():
+        with np.load(path) as saved:
+            split = np.cumsum(saved["lengths"])[:-1]
+            return np.split(saved["features"], split), saved["theta"], True
+    features, theta = encode(reviews, assets / "bert", device, 12 if device == "cpu" else 64)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        path, features=np.concatenate(features), lengths=[len(f) for f in features], theta=theta
+    )
+    return features, theta, False
+
+
+def _model_digest(directory: Path) -> dict[str, str]:
+    hashes = {}
+    for name in ("model.safetensors", "config.json", "tokenizer.json", "vocab.txt"):
+        with (directory / name).open("rb") as f:
+            hashes[name] = hashlib.file_digest(f, "sha256").hexdigest()
+    return hashes

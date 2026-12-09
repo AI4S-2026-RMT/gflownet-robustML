@@ -16,6 +16,7 @@ htmlcov/
 # experiment outputs (hydra runs); curated summaries go in results/
 outputs/
 multirun/
+reports/
 
 # local-only notes (plans, scratch, agent/handoff guides)
 docs/local/

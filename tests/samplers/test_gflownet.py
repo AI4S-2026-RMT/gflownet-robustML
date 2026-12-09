@@ -48,11 +48,13 @@ def test_rejects_invalid_parameters(kwargs: dict) -> None:
         GFlowNetSampler(counting, np.random.default_rng(0), **kwargs)
 
 
-def test_policy_is_a_normalized_distribution_over_all_perturbations() -> None:
+@pytest.mark.parametrize("per_step_logits", [True, False])
+def test_policy_is_a_normalized_distribution_over_all_perturbations(per_step_logits: bool) -> None:
     # Autoregressive construction: the probabilities of all 2^d completed perturbations sum to
-    # one for any weights, including an untrained network.
+    # one for any weights, including an untrained network. With per-step outputs this also
+    # checks that step j never reads decisions j..d-1.
     problem, counting, _ = setup()
-    sampler = GFlowNetSampler(counting, np.random.default_rng(0))
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0), per_step_logits=per_step_logits)
     x = problem.perturbations(0)
     for i in range(problem.num_observations):
         total = np.exp(sampler.log_probability(np.full(len(x), i), x)).sum()
@@ -86,6 +88,49 @@ def test_training_matches_the_exact_distribution_and_gradients() -> None:
     assert gradient_errors(estimate, exact).per_observation < 0.1
 
 
+def test_per_step_logits_learn_a_separable_target_that_a_shared_logit_does_not() -> None:
+    # gamma = 0: the exact policy for bit j depends only on (x_hat_j, y_j). After 400 updates the
+    # per-step outputs reach max TV <= 0.03 on seeds 0-2, while one shared logit stays at mean
+    # TV >= 0.53 (measured); this guards the output-layer design choice.
+    problem, counting, theta = setup(d=12, n=8, gamma=0.0, tau=0.5)
+    per_step = GFlowNetSampler(counting, np.random.default_rng(0))
+    shared = GFlowNetSampler(counting, np.random.default_rng(0), per_step_logits=False)
+    for _ in range(400):
+        per_step.update(theta)
+        shared.update(theta)
+    assert max(total_variation(per_step, problem, theta, i) for i in range(8)) < 0.1
+    assert np.mean([total_variation(shared, problem, theta, i) for i in range(8)]) > 0.4
+
+
+def test_reweighting_uses_exact_path_probabilities() -> None:
+    # Independent check: the log-weights built from the log-probabilities accumulated while
+    # sampling must match log_weight minus the teacher-forced log_probability.
+    problem, counting, theta = setup()
+    sampler = GFlowNetSampler(counting, np.random.default_rng(0), reweight=True)
+    for _ in range(20):
+        sampler.update(theta)
+    samples = sampler.sample(theta, 64)
+    assert samples.log_weights is not None
+    n, s, d = samples.x.shape
+    obs = np.repeat(np.arange(n), s)
+    x = samples.x.reshape(n * s, d)
+    expected = problem.log_weight(theta, obs, x) - sampler.log_probability(obs, x)
+    np.testing.assert_allclose(samples.log_weights.ravel(), expected, atol=1e-4)
+
+
+def test_reweighting_removes_the_bias_of_an_untrained_policy() -> None:
+    # Seeds 0-3 measured: plain stacked error 0.79-0.87, reweighted 0.003-0.010 at S = 20,000.
+    problem, counting, theta = setup(n=3)
+    exact = enumerate_reference(problem, theta).gradients
+    errors = {}
+    for reweight in (False, True):
+        sampler = GFlowNetSampler(counting, np.random.default_rng(0), reweight=reweight)
+        estimate = estimate_gradients(counting, theta, sampler.sample(theta, 20_000))
+        errors[reweight] = gradient_errors(estimate, exact).per_observation
+    assert errors[False] > 0.5
+    assert errors[True] < 0.05
+
+
 def test_training_stays_finite_for_extremely_sharp_targets() -> None:
     _, counting, theta = setup(tau=0.001)  # log-weights in the thousands
     sampler = GFlowNetSampler(counting, np.random.default_rng(0))
@@ -109,6 +154,10 @@ def test_cost_accounting() -> None:
     sampler.sample(theta, 1000)  # sampling evaluates no losses
     assert snapshot().loss_evaluations == 2 * 3 + 9 * 16
     assert snapshot().gradient_evaluations == 0
+    sampler.reweight = True  # reweighting evaluates every draw once
+    sampler.sample(theta, 1000)
+    assert snapshot().loss_evaluations == 2 * 3 + 9 * 16 + 3 * 1000
+    assert snapshot().gradient_evaluations == 0
 
 
 def test_reproducible_for_a_fixed_seed_and_leaves_global_torch_state_alone() -> None:
@@ -125,13 +174,18 @@ def test_reproducible_for_a_fixed_seed_and_leaves_global_torch_state_alone() -> 
     assert not np.array_equal(runs[0], runs[2])
 
 
-def test_hydra_config_instantiates_sampler_with_overridden_hidden_layers() -> None:
+@pytest.mark.parametrize(("name", "reweight"), [("gflownet", False), ("gflownet_reweighted", True)])
+def test_hydra_config_instantiates_sampler_with_overridden_hidden_layers(
+    name: str, reweight: bool
+) -> None:
     GlobalHydra.instance().clear()
     with initialize_config_dir(config_dir=str(CONFIG_DIR), version_base="1.3"):
-        cfg = compose(config_name="config", overrides=["+sampler=gflownet", "sampler.hidden=[32]"])
+        cfg = compose(config_name="config", overrides=[f"+sampler={name}", "sampler.hidden=[32]"])
     _, counting, theta = setup()
     sampler = instantiate(cfg.sampler, problem=counting, rng=np.random.default_rng(0))
     assert isinstance(sampler, GFlowNetSampler)
+    assert sampler.reweight is reweight
     sampler.update(theta)
-    n_linear = sum(isinstance(m, torch.nn.Linear) for m in sampler._policy.modules())
-    assert n_linear == 2  # one hidden layer plus the output layer
+    linear = [m for m in sampler._policy.modules() if isinstance(m, torch.nn.Linear)]
+    assert len(linear) == 2  # one hidden layer plus the output layer
+    assert linear[-1].out_features == counting.num_choices  # one logit per step

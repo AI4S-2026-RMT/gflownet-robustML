@@ -2,10 +2,10 @@
 # A checkpoint = setup/training prefix (updates) + one gradient estimate of num_samples per observation.
 protocol: continuing
 checkpoints:
-  - {updates: 32, num_samples: 32}
-  - {updates: 64, num_samples: 32}
   - {updates: 128, num_samples: 32}
   - {updates: 256, num_samples: 32}
   - {updates: 512, num_samples: 32}
   - {updates: 1024, num_samples: 32}
   - {updates: 2048, num_samples: 32}
+  - {updates: 4096, num_samples: 32}
+  - {updates: 8192, num_samples: 32}

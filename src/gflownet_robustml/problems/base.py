@@ -5,9 +5,10 @@ predictor ``theta`` it defines the unnormalized adversarial weight ``R_theta(z |
 perturbations ``z`` of that observation (spec section 1). Samplers only ever see this weight and
 the loss gradient; they never see the normalizing constant.
 
-Perturbations are represented as arrays of ``num_choices`` discrete entries (here: +-1 bits).
-Methods take a *batch of (observation, perturbation) pairs*, so callers control memory: ``obs``
-has shape ``(B,)`` and ``x`` has shape ``(B, num_choices)``.
+Perturbations are represented as arrays of ``num_choices`` discrete entries. Their encoding is
+problem-specific: +-1 measurements for the binary problem, option indices for a
+:class:`CategoricalProblem`. Methods take a *batch of (observation, perturbation) pairs*, so
+callers control memory: ``obs`` has shape ``(B,)`` and ``x`` has shape ``(B, num_choices)``.
 
 The protocol mirrors the paper's general formulation (loss ``f``, change cost, ``lambda``,
 ``epsilon``, reference ``nu``). It grows only when a second problem (e.g. the IMDB
@@ -104,4 +105,28 @@ class EnumerableProblem(Problem, Protocol):
 
     def perturbations(self, obs: int) -> IntArray:
         """All allowed perturbations of observation ``obs``, shape ``(S, num_choices)``."""
+        ...
+
+
+class CategoricalProblem(Problem, Protocol):
+    """Perturbations made of independent categorical choices under a shared change budget.
+
+    Entry ``j`` of a perturbation of observation ``i`` is an option index in
+    ``{0, ..., arity[i, j] - 1}``; option ``0`` is the clean value, so ``clean_inputs`` is all
+    zeros. At most ``max_changes[i]`` entries may be nonzero. A word-substitution attack is the
+    motivating case: sites are editable word positions, options are the original word and its
+    allowed replacements, and the budget limits the number of replaced words.
+
+    Samplers for this protocol must respect both constraints; ``log_weight`` is only defined on
+    legal perturbations.
+    """
+
+    @property
+    def arity(self) -> IntArray:
+        """Number of options at every site, ``(N, num_choices)``; at least one (the clean value)."""
+        ...
+
+    @property
+    def max_changes(self) -> IntArray:
+        """Maximum number of sites that may differ from the clean value, ``(N,)``."""
         ...

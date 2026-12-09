@@ -1,0 +1,53 @@
+# @package _global_
+# Part B of experiment 6.1 (smoke profile): tracking a predictor sequence, fresh start vs. reuse.
+# Each method is a sampler plus an `arm` (see experiments/predictor_sequence.py): `fresh` rebuilds
+# the sampler at every predictor, `reuse` keeps it and runs `updates` per later predictor
+# (`initial_updates` at the first). Stateless samplers (importance, exact) only have a fresh arm.
+defaults:
+  - /sampler@methods.exact_independent_fresh.sampler: exact_independent
+  - /sampler@methods.importance_fresh.sampler: importance
+  - /sampler@methods.mcmc_joint_fresh.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_reuse.sampler: mcmc_joint
+  - /sampler@methods.gflownet_fresh.sampler: gflownet
+  - /sampler@methods.gflownet_reuse.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted_fresh.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_reuse.sampler: gflownet_reweighted
+  - _self_
+
+name: sequence_smoke
+
+runner: gflownet_robustml.experiments.predictor_sequence.run_experiment
+
+problem:
+  d: 8
+  gamma: 1.0
+  tau: 0.5
+
+# Normalized gradient descent on the exact F_eps; step_length = Euclidean size of each update.
+sequence:
+  steps: 3
+  step_length: 0.3
+
+methods:
+  exact_independent_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 16, requires_separable: true}
+  importance_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 16}
+  mcmc_joint_fresh:
+    arm: {mode: fresh, updates: 1, num_samples: 16}
+  mcmc_joint_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 16}
+  gflownet_fresh:
+    arm: {mode: fresh, updates: 256, num_samples: 16}
+  gflownet_reuse:
+    arm: {mode: reuse, updates: 64, initial_updates: 256, num_samples: 16}
+  gflownet_reweighted_fresh:
+    arm: {mode: fresh, updates: 256, num_samples: 16}
+  gflownet_reweighted_reuse:
+    arm: {mode: reuse, updates: 64, initial_updates: 256, num_samples: 16}
+
+# `-m` sweeps gamma, so the gamma = 0 case (exact coordinatewise sampler) is included.
+hydra:
+  sweeper:
+    params:
+      problem.gamma: 0,1

@@ -11,9 +11,14 @@ defaults:
   - /schedule/smoke@methods.mcmc_joint.schedule: mcmc_joint
   - /sampler@methods.gflownet.sampler: gflownet
   - /schedule/smoke@methods.gflownet.schedule: gflownet
+  - /sampler@methods.gflownet_reweighted.sampler: gflownet_reweighted
+  - /schedule/smoke@methods.gflownet_reweighted.schedule: gflownet
   - _self_
 
 name: smoke
+
+# Entry point called by the CLI as runner(cfg, output_dir).
+runner: gflownet_robustml.experiments.fixed_classifier.run_experiment
 
 problem:
   d: 8

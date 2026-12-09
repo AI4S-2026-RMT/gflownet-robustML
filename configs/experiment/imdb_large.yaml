@@ -1,0 +1,41 @@
+# @package _global_
+# Large exact IMDB benchmark (docs/imdb_large.md): 64 reviews with 10 sites, up to 3 alternatives
+# and at most 4 edits, about 99k legal variants in total (median 1,134 per review). Every variant
+# is encoded once (on MPS when available) and cached, so exact head gradients stay available.
+# Budget tiers are swept on the command line (samples with gfn_updates); see the doc.
+name: imdb-large
+experiment:
+  _target_: gflownet_robustml.imdb.benchmark.run
+  assets: outputs/imdb-assets
+  encoder_device: auto
+  reviews_per_label: 32
+  sites: 10
+  alternatives: 3
+  max_edits: 4
+  min_words: 40
+  max_words: 200
+  lam: 0.25
+  epsilon: 1.0
+  heads: 6
+  head_step: 0.1
+  seeds: [0, 1, 2]
+  samples: 256
+  gfn_updates: 300
+  mcmc_updates: 32
+  methods:
+    importance:
+      sampler: categorical_importance
+      updates: 0
+      modes: [reuse] # stateless
+    metropolis:
+      sampler: categorical_mcmc
+      updates: ${experiment.mcmc_updates}
+      overrides: {chains: 8, steps_per_update: 1}
+    gflownet:
+      sampler: categorical_gflownet
+      updates: ${experiment.gfn_updates}
+      overrides: {hidden: [64], batch_size: 64}
+    gflownet_reweighted:
+      sampler: categorical_gflownet_reweighted
+      updates: ${experiment.gfn_updates}
+      overrides: {hidden: [64], batch_size: 64}

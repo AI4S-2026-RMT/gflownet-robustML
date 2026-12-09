@@ -67,7 +67,7 @@ def test_schedule_from_config() -> None:
     cfg = compose_config("experiment=study")
     schedule = Schedule.from_config(cfg.methods.gflownet.schedule)
     assert schedule.protocol == "continuing"
-    assert schedule.checkpoints[0] == Checkpoint(32, 32)
+    assert schedule.checkpoints[0] == Checkpoint(128, 32)
     assert not schedule.requires_separable
     assert Schedule.from_config(cfg.methods.exact_independent.schedule).requires_separable
 
@@ -133,6 +133,28 @@ def test_continuing_runs_carry_the_training_prefix_but_not_earlier_estimates() -
     assert records[2].seconds > records[0].seconds * 0.5  # sanity: later prefix is not free
 
 
+def test_continuing_reweighted_runs_charge_their_log_weights_to_each_checkpoint_only() -> None:
+    # Regression: the estimate used to run with the training tracker paused, so the N * S
+    # log-weights the reweighted GFlowNet evaluates inside `sample` were never counted.
+    problem, theta, exact = instance()
+    batch, samples = 16, 20
+    schedule = Schedule(
+        "continuing", (Checkpoint(5, samples), Checkpoint(5, samples), Checkpoint(12, samples))
+    )
+    rows = {}
+    for reweight in (False, True):
+        factory = lambda p, rng, r=reweight: GFlowNetSampler(p, rng, batch_size=batch, reweight=r)  # noqa: E731
+        rows[reweight] = run_method("g", problem, theta, exact, factory, schedule, rng_for)
+    # same seed: identical training, so the only difference is the estimate's log-weights,
+    # charged once per checkpoint and never carried forward
+    assert [r.loss_evaluations for r in rows[True]] == [
+        r.loss_evaluations + N * samples for r in rows[False]
+    ]
+    assert [r.gradient_evaluations for r in rows[True]] == [N * samples] * 3
+    assert all(0 < r.ess_fraction <= 1 for r in rows[True])
+    assert all(np.isnan(r.ess_fraction) for r in rows[False])
+
+
 # ---------------------------------------------------------------------- run_experiment
 
 
@@ -148,14 +170,15 @@ def test_experiment_writes_results_and_skips_methods_that_do_not_apply(tmp_path:
     cfg = compose_config(*SMALL, "problem.gamma=1")
     records = run_experiment(cfg, tmp_path)
     rows = read_rows(tmp_path)
-    # smoke schedules: importance 2, mcmc_individual 2, mcmc_joint 2, gflownet 4 checkpoints;
-    # exact_independent (2) is skipped because gamma = 1 is not separable
-    assert len(rows) == len(records) == 2 + 2 + 2 + 4
+    # smoke schedules: importance 2, mcmc_individual 2, mcmc_joint 2, gflownet 5 and
+    # gflownet_reweighted 5 checkpoints; exact_independent (2) is skipped (gamma = 1)
+    assert len(rows) == len(records) == 2 + 2 + 2 + 5 + 5
     assert {r["method"] for r in rows} == {
         "importance",
         "mcmc_individual",
         "mcmc_joint",
         "gflownet",
+        "gflownet_reweighted",
     }
     assert {"d", "gamma", "tau", "seed", "method", "loss_evaluations", "error_averaged"} <= set(
         rows[0]

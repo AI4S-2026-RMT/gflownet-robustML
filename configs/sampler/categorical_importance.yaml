@@ -1,0 +1,3 @@
+# Self-normalized IS with the exact uniform proposal over each observation's legal edits.
+# For CategoricalProblem instances (option indices, change budget).
+_target_: gflownet_robustml.samplers.categorical.CategoricalImportanceSampler
