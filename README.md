@@ -162,6 +162,17 @@ fresh) and `cost_vs_error_*.png` (total cost against mean error; filled = reuse,
 Caveats: errors are against the exact enumeration; bands are seed ranges over different problem
 instances, not confidence intervals.
 
+### Paper figures
+
+```sh
+uv run python -m gflownet_robustml.analysis.paper_figures \
+    multirun/study/<date>/<time> multirun/scaling/<date>/<time> \
+    multirun/sequence_study/<date>/<time> multirun/robust_study/<date>/<time> reports/figures
+```
+
+Writes the figures of the four final sweeps as PDFs, plus `table_error.tex`. Give the dated sweep
+folders: a parent folder would mix in older runs.
+
 ## Section 6.2: IMDB word substitutions
 
 Needs `uv sync --group imdb`. The application has an
