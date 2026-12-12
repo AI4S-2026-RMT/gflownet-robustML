@@ -210,3 +210,15 @@ def test_all_methods_see_the_same_instance_and_predictor(tmp_path: Path) -> None
     problem = BinaryClassificationProblem.generate(d=6, n=6, gamma=1.0, tau=0.5, seed=0)
     exact = enumerate_reference(problem, reference["theta"])
     np.testing.assert_allclose(reference["gradients"], exact.gradients)
+
+
+def test_large_separable_problems_use_the_per_bit_reference(tmp_path: Path) -> None:
+    # 2**32 perturbations cannot be enumerated, so finishing shows which reference ran
+    run_experiment(compose_config(*SMALL, "problem.d=32", "problem.gamma=0"), tmp_path)
+    assert np.load(tmp_path / "reference.npz")["gradients"].shape == (6, 32)
+
+
+def test_large_non_separable_problems_are_refused(tmp_path: Path) -> None:
+    cfg = compose_config(*SMALL, "problem.d=17", "problem.gamma=1")
+    with pytest.raises(ValueError, match="non-separable"):
+        run_experiment(cfg, tmp_path)
