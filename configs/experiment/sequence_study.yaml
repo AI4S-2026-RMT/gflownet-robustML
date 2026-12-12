@@ -1,18 +1,39 @@
 # @package _global_
-# Part B of experiment 6.1 (study profile): tracking a predictor sequence, fresh start vs. reuse.
-# Budgets mirror part A's checkpoint grid (study); the reuse arms do much less work per predictor
-# after the first, which is the point of the comparison. Tune them from the part A curves.
+# E3 (part B of experiment 6.1): tracking a predictor sequence, fresh start vs. reuse.
+# Three budgets per predictor (b16k, b65k, b262k model evaluations for a fresh arm, split as in the
+# `study` ladder). A reuse arm equals the fresh one at step 0; at later predictors it skips MCMC
+# burn-in, or does 1/16 of the fresh GFlowNet training. That 1/16 is a choice, not tuned.
 defaults:
-  - /sampler@methods.exact_independent_fresh.sampler: exact_independent
-  - /sampler@methods.importance_fresh.sampler: importance
-  - /sampler@methods.mcmc_individual_fresh.sampler: mcmc_individual
-  - /sampler@methods.mcmc_individual_reuse.sampler: mcmc_individual
-  - /sampler@methods.mcmc_joint_fresh.sampler: mcmc_joint
-  - /sampler@methods.mcmc_joint_reuse.sampler: mcmc_joint
-  - /sampler@methods.gflownet_fresh.sampler: gflownet
-  - /sampler@methods.gflownet_reuse.sampler: gflownet
-  - /sampler@methods.gflownet_reweighted_fresh.sampler: gflownet_reweighted
-  - /sampler@methods.gflownet_reweighted_reuse.sampler: gflownet_reweighted
+  - /sampler@methods.exact_independent_b16k_fresh.sampler: exact_independent
+  - /sampler@methods.importance_b16k_fresh.sampler: importance
+  - /sampler@methods.mcmc_individual_b16k_fresh.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual_b16k_reuse.sampler: mcmc_individual
+  - /sampler@methods.mcmc_joint_b16k_fresh.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_b16k_reuse.sampler: mcmc_joint
+  - /sampler@methods.gflownet_b16k_fresh.sampler: gflownet
+  - /sampler@methods.gflownet_b16k_reuse.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted_b16k_fresh.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_b16k_reuse.sampler: gflownet_reweighted
+  - /sampler@methods.exact_independent_b65k_fresh.sampler: exact_independent
+  - /sampler@methods.importance_b65k_fresh.sampler: importance
+  - /sampler@methods.mcmc_individual_b65k_fresh.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual_b65k_reuse.sampler: mcmc_individual
+  - /sampler@methods.mcmc_joint_b65k_fresh.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_b65k_reuse.sampler: mcmc_joint
+  - /sampler@methods.gflownet_b65k_fresh.sampler: gflownet
+  - /sampler@methods.gflownet_b65k_reuse.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted_b65k_fresh.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_b65k_reuse.sampler: gflownet_reweighted
+  - /sampler@methods.exact_independent_b262k_fresh.sampler: exact_independent
+  - /sampler@methods.importance_b262k_fresh.sampler: importance
+  - /sampler@methods.mcmc_individual_b262k_fresh.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual_b262k_reuse.sampler: mcmc_individual
+  - /sampler@methods.mcmc_joint_b262k_fresh.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_b262k_reuse.sampler: mcmc_joint
+  - /sampler@methods.gflownet_b262k_fresh.sampler: gflownet
+  - /sampler@methods.gflownet_b262k_reuse.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted_b262k_fresh.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_b262k_reuse.sampler: gflownet_reweighted
   - _self_
 
 name: sequence_study
@@ -30,26 +51,66 @@ sequence:
   step_length: 0.25
 
 methods:
-  exact_independent_fresh:
-    arm: {mode: fresh, updates: 0, num_samples: 256, requires_separable: true}
-  importance_fresh:
+  exact_independent_b16k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 85, requires_separable: true}
+  importance_b16k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 64}
+  mcmc_individual_b16k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 64}
+  mcmc_individual_b16k_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 0, num_samples: 64}
+  mcmc_joint_b16k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 64}
+  mcmc_joint_b16k_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 0, num_samples: 64}
+  gflownet_b16k_fresh:
+    arm: {mode: fresh, updates: 80, num_samples: 32}
+  gflownet_b16k_reuse:
+    arm: {mode: reuse, updates: 5, initial_updates: 80, num_samples: 32}
+  gflownet_reweighted_b16k_fresh:
+    arm: {mode: fresh, updates: 64, num_samples: 32}
+  gflownet_reweighted_b16k_reuse:
+    arm: {mode: reuse, updates: 4, initial_updates: 64, num_samples: 32}
+  exact_independent_b65k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 341, requires_separable: true}
+  importance_b65k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 256}
+  mcmc_individual_b65k_fresh:
+    arm: {mode: fresh, updates: 1, num_samples: 224}
+  mcmc_individual_b65k_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 224}
+  mcmc_joint_b65k_fresh:
+    arm: {mode: fresh, updates: 1, num_samples: 224}
+  mcmc_joint_b65k_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 224}
+  gflownet_b65k_fresh:
+    arm: {mode: fresh, updates: 320, num_samples: 128}
+  gflownet_b65k_reuse:
+    arm: {mode: reuse, updates: 20, initial_updates: 320, num_samples: 128}
+  gflownet_reweighted_b65k_fresh:
+    arm: {mode: fresh, updates: 256, num_samples: 128}
+  gflownet_reweighted_b65k_reuse:
+    arm: {mode: reuse, updates: 16, initial_updates: 256, num_samples: 128}
+  exact_independent_b262k_fresh:
+    arm: {mode: fresh, updates: 0, num_samples: 1365, requires_separable: true}
+  importance_b262k_fresh:
     arm: {mode: fresh, updates: 0, num_samples: 1024}
-  mcmc_individual_fresh:
-    arm: {mode: fresh, updates: 1, num_samples: 256}
-  mcmc_individual_reuse:
-    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 256}
-  mcmc_joint_fresh:
-    arm: {mode: fresh, updates: 1, num_samples: 256}
-  mcmc_joint_reuse:
-    arm: {mode: reuse, updates: 0, initial_updates: 1, num_samples: 256}
-  gflownet_fresh:
-    arm: {mode: fresh, updates: 1024, num_samples: 32}
-  gflownet_reuse:
-    arm: {mode: reuse, updates: 64, initial_updates: 1024, num_samples: 32}
-  gflownet_reweighted_fresh:
-    arm: {mode: fresh, updates: 1024, num_samples: 32}
-  gflownet_reweighted_reuse:
-    arm: {mode: reuse, updates: 64, initial_updates: 1024, num_samples: 32}
+  mcmc_individual_b262k_fresh:
+    arm: {mode: fresh, updates: 4, num_samples: 896}
+  mcmc_individual_b262k_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 4, num_samples: 896}
+  mcmc_joint_b262k_fresh:
+    arm: {mode: fresh, updates: 4, num_samples: 896}
+  mcmc_joint_b262k_reuse:
+    arm: {mode: reuse, updates: 0, initial_updates: 4, num_samples: 896}
+  gflownet_b262k_fresh:
+    arm: {mode: fresh, updates: 1280, num_samples: 512}
+  gflownet_b262k_reuse:
+    arm: {mode: reuse, updates: 80, initial_updates: 1280, num_samples: 512}
+  gflownet_reweighted_b262k_fresh:
+    arm: {mode: fresh, updates: 1024, num_samples: 512}
+  gflownet_reweighted_b262k_reuse:
+    arm: {mode: reuse, updates: 64, initial_updates: 1024, num_samples: 512}
 
 # Proposed grid; run with `-m` (72 jobs). The step length is the "size of the predictor update".
 hydra:
