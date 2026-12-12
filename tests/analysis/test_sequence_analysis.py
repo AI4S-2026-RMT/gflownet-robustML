@@ -69,6 +69,8 @@ def test_aggregate_sequence_summarises_each_arm(results: Path) -> None:
     np.testing.assert_allclose(reuse.error_high, [0.4, 0.1, 0.3])
     np.testing.assert_allclose(reuse.mean_error, [0.2, 0.2])  # (0.4+0.1+0.1)/3, (0.2+0.1+0.3)/3
     np.testing.assert_allclose(reuse.total_loss_evaluations, [140, 140])
+    np.testing.assert_allclose(reuse.total_gradient_evaluations, [3, 3])  # 1 per step
+    np.testing.assert_allclose(reuse.total_model_evaluations, [149, 149])  # 140 + 3 x 3
     np.testing.assert_allclose(reuse.total_seconds, [1.4, 1.4])
 
 
@@ -77,7 +79,7 @@ def test_reuse_savings_are_paired_per_seed(results: Path) -> None:
     assert [s.sampler for s in savings] == ["mcmc"]  # importance has no reuse arm to pair with
     (saving,) = savings
     assert saving.seeds == 2
-    assert saving.loss_evaluation_ratio == pytest.approx(140 / 300)
+    assert saving.model_evaluation_ratio == pytest.approx(149 / 309)
     assert saving.seconds_ratio == pytest.approx(1.4 / 3.0)
     # per-seed error ratios: seed 0: 0.2/0.3, seed 1: 0.2/0.2 -> median of (0.667, 1.0)
     assert saving.error_ratio == pytest.approx(np.median([0.2 / 0.3, 1.0]))
@@ -113,9 +115,9 @@ def test_build_sequence_report_writes_tables_and_figures(results: Path, tmp_path
     assert all(p.is_file() and p.stat().st_size > 0 for p in written)
     lines = (out / "reuse_vs_fresh.csv").read_text().splitlines()
     assert lines[0] == (
-        "d,gamma,tau,step_length,sampler,seeds,loss_evaluation_ratio,seconds_ratio,error_ratio"
+        "d,gamma,tau,step_length,sampler,seeds,model_evaluation_ratio,seconds_ratio,error_ratio"
     )
-    assert len(lines) == 2 and lines[1].startswith("8,1.0,0.5,0.25,mcmc,2,0.4666")
+    assert len(lines) == 2 and lines[1].startswith("8,1.0,0.5,0.25,mcmc,2,0.4822")
 
 
 def test_command_line_detects_sequence_results(results: Path, tmp_path: Path, capsys) -> None:

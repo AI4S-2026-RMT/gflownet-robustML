@@ -10,6 +10,7 @@ matplotlib.use("Agg")  # no display needed; must precede the pyplot import
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.artist import Artist
+from matplotlib.ticker import NullFormatter
 
 from gflownet_robustml.analysis.aggregate import COSTS, Curve
 from gflownet_robustml.analysis.sequence import SequenceCurve
@@ -23,7 +24,12 @@ METHOD_COLORS = {
     "gflownet": "#D55E00",
     "gflownet_reweighted": "#CC79A7",
 }
-COST_LABELS = {"loss_evaluations": "loss evaluations", "seconds": "wall-clock seconds"}
+
+
+def cost_label(cost: str, gradient_weight: float) -> str:
+    if cost == "model_evaluations":
+        return f"model evaluations (loss + {gradient_weight:g} x gradient)"
+    return "wall-clock seconds"
 
 
 def plot_error_vs_cost(curves: list[Curve], d: int, cost: str, path: Path, title: str = "") -> None:
@@ -65,7 +71,7 @@ def plot_error_vs_cost(curves: list[Curve], d: int, cost: str, path: Path, title
             if j == 0:
                 ax.set_ylabel(rf"$\gamma={gamma:g}$" + "\nrelative error")
             if i == len(gammas) - 1:
-                ax.set_xlabel(COST_LABELS[cost])
+                ax.set_xlabel(cost_label(cost, selected[0].gradient_weight))
     handles: dict[str, Artist] = {}
     for ax in axes.ravel():
         for handle, label in zip(*ax.get_legend_handles_labels(), strict=True):
@@ -159,15 +165,16 @@ def plot_error_along_path(
 
 
 def plot_cost_vs_error(curves: list[SequenceCurve], d: int, step_length: float, path: Path) -> None:
-    """Total loss evaluations over the whole path against the mean error over the path.
+    """Total model evaluations over the whole path against the mean error over the path.
 
     One point per arm (median over seeds, bars = seed range); filled = reuse, hollow = fresh.
     """
 
     def draw(ax, curve: SequenceCurve) -> None:
         color = METHOD_COLORS.get(curve.sampler)
-        x, y = np.median(curve.total_loss_evaluations), np.median(curve.mean_error)
-        xerr = [[x - curve.total_loss_evaluations.min()], [curve.total_loss_evaluations.max() - x]]
+        cost = curve.total_model_evaluations
+        x, y = np.median(cost), np.median(curve.mean_error)
+        xerr = [[x - cost.min()], [cost.max() - x]]
         yerr = [[y - curve.mean_error.min()], [curve.mean_error.max() - y]]
         ax.errorbar(
             x,
@@ -183,5 +190,8 @@ def plot_cost_vs_error(curves: list[SequenceCurve], d: int, step_length: float, 
             label=curve.method,
         )
         ax.set_xscale("log")
+        ax.xaxis.set_minor_formatter(NullFormatter())  # minor labels overlap on short ranges
 
-    _sequence_grid(curves, d, step_length, draw, "total loss evaluations", path)
+    weight = curves[0].gradient_weight if curves else 3.0
+    xlabel = f"total model evaluations\n(loss + {weight:g} x gradient, whole path)"
+    _sequence_grid(curves, d, step_length, draw, xlabel, path)

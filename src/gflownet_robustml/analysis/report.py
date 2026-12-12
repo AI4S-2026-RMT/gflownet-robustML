@@ -6,15 +6,14 @@ For part B results (`sequence.csv` files, found automatically) it writes `sequen
 `arm_summary.csv`, `reuse_vs_fresh.csv` (median per-seed cost and error ratios of reuse to fresh),
 and per (d, step length) `error_along_path_*.png` and `cost_vs_error_*.png`.
 
-For part A results it writes into the output directory: `curves.csv` (the aggregated curves),
-`cost_to_target.csv` (cheapest checkpoint reaching a given error, per setting and method), and one
-`error_vs_<cost>_d<d>.png` per dimension and cost.
+For part A results it writes into the output directory: `curves.csv` (the aggregated curves) and
+one `error_vs_<cost>_d<d>.png` per dimension and cost (model evaluations, seconds).
+
+Cost is model evaluations, loss + w * gradient evaluations (``--gradient-weight w``, default 3).
 
 Caveats to keep in mind when reading the output:
 - the error is measured against the exact enumeration, which no method has access to;
 - bands are seed ranges (different problem instances), not confidence intervals;
-- "cost to target" picks the first checkpoint under the target using the true error, i.e. an oracle
-  stopping rule that is only a diagnostic;
 - gradients here are analytic, so costs do not reflect backpropagation through a real model.
 """
 
@@ -27,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gflownet_robustml.analysis.aggregate import COSTS, Curve, aggregate, cost_to_reach
+from gflownet_robustml.analysis.aggregate import COSTS, Curve, aggregate
 from gflownet_robustml.analysis.load import load_metrics
 from gflownet_robustml.analysis.plots import (
     plot_cost_vs_error,
@@ -40,8 +39,6 @@ from gflownet_robustml.analysis.sequence import (
     reuse_savings,
 )
 
-DEFAULT_TARGETS = (0.3, 0.1, 0.03)
-
 
 def write_curves(path: Path, curves: Sequence[Curve]) -> None:
     columns = [
@@ -51,7 +48,9 @@ def write_curves(path: Path, curves: Sequence[Curve]) -> None:
         "method",
         "checkpoint",
         "seeds",
+        "model_evaluations",
         "loss_evaluations",
+        "gradient_evaluations",
         "seconds",
         "error",
         "error_low",
@@ -68,30 +67,17 @@ def write_curves(path: Path, curves: Sequence[Curve]) -> None:
                 )
 
 
-def write_cost_to_target(path: Path, curves: Sequence[Curve], targets: Sequence[float]) -> None:
-    with path.open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["d", "gamma", "tau", "method", "target_error", *COSTS])
-        for c in curves:
-            for target in targets:
-                writer.writerow(
-                    [c.d, c.gamma, c.tau, c.method, target]
-                    + [cost_to_reach(c, target, cost) for cost in COSTS]
-                )
-
-
 def build_report(
     root: Path,
     out: Path,
     error: str = "error_averaged",
-    targets: Sequence[float] = DEFAULT_TARGETS,
+    gradient_weight: float = 3.0,
 ) -> list[Path]:
     """Aggregate everything under ``root`` into ``out``; returns the files written."""
     out.mkdir(parents=True, exist_ok=True)
-    curves = aggregate(load_metrics(root), error=error)
-    written = [out / "curves.csv", out / "cost_to_target.csv"]
+    curves = aggregate(load_metrics(root), error=error, gradient_weight=gradient_weight)
+    written = [out / "curves.csv"]
     write_curves(written[0], curves)
-    write_cost_to_target(written[1], curves, targets)
     label = "averaged gradient"
     if error == "error_per_observation":
         label = "per-observation gradients"
@@ -118,20 +104,20 @@ def write_sequence_tables(out: Path, curves: Sequence[SequenceCurve]) -> list[Pa
     with paths[1].open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(
-            [*setting, "method", "seeds", "total_loss_evaluations", "total_seconds", "mean_error"]
+            [*setting, "method", "seeds", "total_model_evaluations", "total_seconds", "mean_error"]
         )
         for c in curves:
             writer.writerow(
                 [*c.setting, c.method, len(c.seeds)]
                 + [
                     float(np.median(a))
-                    for a in (c.total_loss_evaluations, c.total_seconds, c.mean_error)
+                    for a in (c.total_model_evaluations, c.total_seconds, c.mean_error)
                 ]
             )
     with paths[2].open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(
-            [*setting, "sampler", "seeds", "loss_evaluation_ratio", "seconds_ratio", "error_ratio"]
+            [*setting, "sampler", "seeds", "model_evaluation_ratio", "seconds_ratio", "error_ratio"]
         )
         for saving in reuse_savings(list(curves)):
             writer.writerow(
@@ -139,7 +125,7 @@ def write_sequence_tables(out: Path, curves: Sequence[SequenceCurve]) -> list[Pa
                     *saving.setting,
                     saving.sampler,
                     saving.seeds,
-                    saving.loss_evaluation_ratio,
+                    saving.model_evaluation_ratio,
                     saving.seconds_ratio,
                     saving.error_ratio,
                 ]
@@ -147,10 +133,14 @@ def write_sequence_tables(out: Path, curves: Sequence[SequenceCurve]) -> list[Pa
     return paths
 
 
-def build_sequence_report(root: Path, out: Path, error: str = "error_averaged") -> list[Path]:
+def build_sequence_report(
+    root: Path, out: Path, error: str = "error_averaged", gradient_weight: float = 3.0
+) -> list[Path]:
     """Aggregate every `sequence.csv` under ``root`` into ``out``; returns the files written."""
     out.mkdir(parents=True, exist_ok=True)
-    curves = aggregate_sequence(load_metrics(root, "sequence.csv"), error=error)
+    curves = aggregate_sequence(
+        load_metrics(root, "sequence.csv"), error=error, gradient_weight=gradient_weight
+    )
     written = write_sequence_tables(out, curves)
     for d, step_length in sorted({(c.setting[0], c.setting[3]) for c in curves}):
         for name, plot in (
@@ -172,14 +162,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("out", type=Path, help="output folder (created if missing)")
     parser.add_argument("--error", choices=("error_averaged", "error_per_observation"))
-    parser.add_argument("--target", type=float, action="append", help="error target (repeatable)")
+    parser.add_argument(
+        "--gradient-weight", type=float, default=3.0, help="cost of a gradient evaluation"
+    )
     args = parser.parse_args(argv)
-    targets = tuple(args.target) if args.target else DEFAULT_TARGETS
     error = args.error or "error_averaged"
     if any(args.root.rglob("sequence.csv")):
-        paths = build_sequence_report(args.root, args.out, error)
+        paths = build_sequence_report(args.root, args.out, error, args.gradient_weight)
     else:
-        paths = build_report(args.root, args.out, error, targets)
+        paths = build_report(args.root, args.out, error, args.gradient_weight)
     for path in paths:
         print(path)
 

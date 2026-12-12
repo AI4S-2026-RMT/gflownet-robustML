@@ -142,23 +142,24 @@ currently exists only in the first-study `training` profile.
 
 ```sh
 uv run gflownet-robustml-report multirun/study/<date>/<time> reports/study
-# optional: --error error_per_observation   --target 0.1 --target 0.03
+# optional: --error error_per_observation   --gradient-weight 1
 ```
 
+Cost is **model evaluations = loss evaluations + 3 x gradient evaluations**: a gradient evaluation
+is a forward plus a backward pass, and a backward pass costs about two forward passes (Griewank &
+Walther, 2008). Wall-clock seconds are reported as a second cost.
+
 Reads every `metrics.csv` below the first folder and writes, into the second: `curves.csv`
-(median over seeds with min/max), `cost_to_target.csv` (cheapest checkpoint reaching a given
-relative error), and for each dimension `error_vs_loss_evaluations_d<d>.png` and
+(median over seeds with min/max) and for each dimension `error_vs_model_evaluations_d<d>.png` and
 `error_vs_seconds_d<d>.png` (panels: gamma by tau; lines: methods; bands: seed range).
 For part B results (folders containing `sequence.csv`, detected automatically) the same command
 writes `sequence_curves.csv` (error per predictor step), `arm_summary.csv` (total cost and mean error
 over the path per arm), `reuse_vs_fresh.csv` (median over seeds of the per-seed ratios reuse/fresh for
-loss evaluations, seconds and mean error; below 1 = reuse is cheaper / more accurate), and per
+model evaluations, seconds and mean error; below 1 = reuse is cheaper / more accurate), and per
 dimension and step length `error_along_path_*.png` (error at each predictor; solid = reuse, dashed =
 fresh) and `cost_vs_error_*.png` (total cost against mean error; filled = reuse, hollow = fresh).
 Caveats: errors are against the exact enumeration; bands are seed ranges over different problem
-instances, not confidence intervals; "cost to target" uses the true error, so it is an oracle
-diagnostic, not a stopping rule. The exact coordinatewise sampler's cost does not depend on the
-sample count, so its curve is vertical in the loss-evaluation plots.
+instances, not confidence intervals.
 
 ## Section 6.1: first-study runners
 
