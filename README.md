@@ -84,7 +84,8 @@ a schedule per profile, and list it in the experiment profiles.
 costs no loss evaluations and any policy error becomes bias. `gflownet_reweighted` trains
 identically, then uses the policy as an importance-sampling proposal, weighting each draw by
 `R / P_w` with the exact path probability; this removes the policy's bias at `N * S` extra loss
-evaluations per estimate. Both use learning rate 1e-3 until the tuning sweep.
+evaluations per estimate. Sampler settings (learning rate, network width, proposal, chain
+start) are those chosen by the tuning sweep, `experiment=tune`.
 
 **Outputs.**
 

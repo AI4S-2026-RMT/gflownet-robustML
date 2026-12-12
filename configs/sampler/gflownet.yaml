@@ -2,8 +2,8 @@
 # Draws are weighted equally (the paper's estimator); see gflownet_reweighted.yaml.
 _target_: gflownet_robustml.samplers.gflownet.GFlowNetSampler
 _convert_: all # pass `hidden` as a plain python list
-hidden: [64, 64]
-learning_rate: 0.001 # same for both variants until the tuning sweep
+hidden: [128, 128]
+learning_rate: 0.003 # chosen with hidden by experiment=tune, for the plain variant
 batch_size: 128
 grad_clip: 10.0
 exploration: 0.1
