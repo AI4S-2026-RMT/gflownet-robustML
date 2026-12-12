@@ -136,7 +136,8 @@ Every method takes projected gradient steps from the same predictor using its ow
 to two controls: `erm` (clean loss) and `exact` (enumerated robust gradient, charged nothing).
 `training.csv` has one row per method and checkpoint with the cost of reaching that predictor, the
 gradient errors there and the exact train and test objectives; `training.npz` holds the predictor
-trajectories. The report command does not read these files yet.
+trajectories. The report command turns them into `training_gap.csv` and `training_gap_d<d>.png`: the
+share of the ERM-to-exact test gap each budget leaves open, against total cost.
 
 ### Analysing results
 
@@ -156,7 +157,7 @@ For part B results (folders containing `sequence.csv`, detected automatically) t
 writes `sequence_curves.csv` (error per predictor step), `arm_summary.csv` (total cost and mean error
 over the path per arm), `reuse_vs_fresh.csv` (median over seeds of the per-seed ratios reuse/fresh for
 model evaluations, seconds and mean error; below 1 = reuse is cheaper / more accurate), and per
-dimension and step length `error_along_path_*.png` (error at each predictor; solid = reuse, dashed =
+dimension, step length and budget `error_along_path_*.png` (error at each predictor; solid = reuse, dashed =
 fresh) and `cost_vs_error_*.png` (total cost against mean error; filled = reuse, hollow = fresh).
 Caveats: errors are against the exact enumeration; bands are seed ranges over different problem
 instances, not confidence intervals.

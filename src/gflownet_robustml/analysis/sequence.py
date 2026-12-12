@@ -14,6 +14,7 @@ evaluations (see ``aggregate``).
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -45,6 +46,17 @@ class SequenceCurve:
     total_loss_evaluations: Array  # (seeds,)
     total_gradient_evaluations: Array  # (seeds,)
     total_seconds: Array  # (seeds,)
+
+    @property
+    def budget(self) -> str:
+        """The per-predictor budget tag of the arm (e.g. ``"b65k"``), ``""`` if it has none."""
+        match = re.search(r"_b\d+k$", self.sampler)
+        return match.group()[1:] if match else ""
+
+    @property
+    def base_sampler(self) -> str:
+        """The sampler without the budget tag."""
+        return self.sampler.removesuffix(f"_{self.budget}") if self.budget else self.sampler
 
 
 @dataclass(frozen=True)

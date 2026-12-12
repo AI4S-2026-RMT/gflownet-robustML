@@ -123,3 +123,25 @@ def test_build_sequence_report_writes_tables_and_figures(results: Path, tmp_path
 def test_command_line_detects_sequence_results(results: Path, tmp_path: Path, capsys) -> None:
     main([str(results), str(tmp_path / "out")])
     assert "reuse_vs_fresh.csv" in capsys.readouterr().out
+
+
+def test_budget_arms_are_split_into_sampler_and_budget(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    context = {"d": 8, "gamma": 1.0, "tau": 0.5, "seed": 0, "steps": 1, "step_length": 0.25}
+    records = []
+    for budget in ("b16k", "b65k"):
+        for mode in ("fresh", "reuse"):
+            label = f"mcmc_joint_{budget}_{mode}"
+            records += step_records(label, mode, [0.3, 0.2], [100, 20], [1.0, 0.2])
+    write_records(run / "sequence.csv", context, records, StepRecord)
+    curves = aggregate_sequence(load_metrics(tmp_path, "sequence.csv"))
+    assert {(c.base_sampler, c.budget) for c in curves} == {
+        ("mcmc_joint", "b16k"),
+        ("mcmc_joint", "b65k"),
+    }
+    assert {p.name for p in build_sequence_report(tmp_path, tmp_path / "out")} >= {
+        "error_along_path_d8_step0.25_b16k.png",
+        "error_along_path_d8_step0.25_b65k.png",
+        "cost_vs_error_d8_step0.25.png",
+    }
