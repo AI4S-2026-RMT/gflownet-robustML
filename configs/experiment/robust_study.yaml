@@ -1,0 +1,87 @@
+# @package _global_
+# Part C of experiment 6.1 (study profile): robust training on hard instances (tau = 0.1) with an
+# easier contrast (tau = 0.5). Run with `-m` (12 jobs).
+# Step size 1.0: at d = 12, tau = 0.1 the exact control never increased F_eps and was within 1% of
+# its 100-step gap after at most 29 steps; step size 2 oscillated at gamma = 2.
+# Approximate model evaluations of a whole run (loss + 3 x gradient, N = 64; exact counts are in
+# training.csv):        low    mid    high
+#   importance          51k   256k   1.0M
+#   mcmc (both)        136k   314k   1.0M    (low is near the floor: one sample per chain)
+#   gflownet            54k   258k   1.0M
+#   gflownet_reweighted 60k   258k   1.0M
+defaults:
+  - /sampler@methods.importance_low.sampler: importance
+  - /sampler@methods.importance_mid.sampler: importance
+  - /sampler@methods.importance_high.sampler: importance
+  - /sampler@methods.mcmc_individual_low.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual_mid.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual_high.sampler: mcmc_individual
+  - /sampler@methods.mcmc_joint_low.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_mid.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint_high.sampler: mcmc_joint
+  - /sampler@methods.gflownet_low.sampler: gflownet
+  - /sampler@methods.gflownet_mid.sampler: gflownet
+  - /sampler@methods.gflownet_high.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted_low.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_mid.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted_high.sampler: gflownet_reweighted
+  - _self_
+
+name: robust_study
+
+runner: gflownet_robustml.experiments.robust_training.run_experiment
+
+problem:
+  d: 12
+  gamma: 1.0
+  tau: 0.1
+
+training:
+  steps: 50
+  step_size: 1.0
+  checkpoints: [0, 10, 20, 30, 40, 50]
+
+methods:
+  importance_low:
+    arm: {initial_updates: 0, updates: 0, num_samples: 4}
+  importance_mid:
+    arm: {initial_updates: 0, updates: 0, num_samples: 20}
+  importance_high:
+    arm: {initial_updates: 0, updates: 0, num_samples: 80}
+  mcmc_individual_low:
+    sampler: {steps_per_update: 1}
+    arm: {initial_updates: 16, updates: 0, num_samples: 8}
+  mcmc_individual_mid:
+    sampler: {steps_per_update: 1}
+    arm: {initial_updates: 64, updates: 2, num_samples: 16}
+  mcmc_individual_high:
+    sampler: {steps_per_update: 1}
+    arm: {initial_updates: 128, updates: 4, num_samples: 64}
+  mcmc_joint_low:
+    sampler: {steps_per_update: 1}
+    arm: {initial_updates: 16, updates: 0, num_samples: 8}
+  mcmc_joint_mid:
+    sampler: {steps_per_update: 1}
+    arm: {initial_updates: 64, updates: 2, num_samples: 16}
+  mcmc_joint_high:
+    sampler: {steps_per_update: 1}
+    arm: {initial_updates: 128, updates: 4, num_samples: 64}
+  gflownet_low:
+    arm: {initial_updates: 200, updates: 1, num_samples: 2}
+  gflownet_mid:
+    arm: {initial_updates: 1000, updates: 8, num_samples: 8}
+  gflownet_high:
+    arm: {initial_updates: 3000, updates: 48, num_samples: 32}
+  gflownet_reweighted_low:
+    arm: {initial_updates: 200, updates: 1, num_samples: 2}
+  gflownet_reweighted_mid:
+    arm: {initial_updates: 1000, updates: 4, num_samples: 8}
+  gflownet_reweighted_high:
+    arm: {initial_updates: 3000, updates: 40, num_samples: 32}
+
+hydra:
+  sweeper:
+    params:
+      problem.gamma: 1,2
+      problem.tau: 0.1,0.5
+      seed: 0,1,2
