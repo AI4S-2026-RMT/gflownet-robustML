@@ -10,7 +10,7 @@ The repository contains:
 - a shared core: problems, exact enumeration references, cost accounting and samplers
   (exact coordinatewise, importance sampling, Metropolis MCMC, a conditional GFlowNet trained
   with trajectory balance, optionally reweighted), plus categorical versions of the samplers;
-- two sets of Section 6.1 experiment runners (see [Two runner sets](#two-runner-sets));
+- the Section 6.1 experiment runners and their analysis;
 - the IMDB word-substitution application (Section 6.2).
 
 ## Setup
@@ -40,30 +40,16 @@ uv sync --group notebook   # jupyter, ipywidgets, pandas, for notebooks/
 | All commit hooks on all files | `uv run pre-commit run --all-files` |
 | Pre-push hooks (adds pytest) | `uv run pre-commit run --all-files --hook-stage pre-push` |
 
-## Two runner sets
+## Running experiments
 
 Runs are configured with [hydra](https://hydra.cc) (configs in [configs/](configs/)); pick a
-profile with `experiment=<name>`. Section 6.1 was implemented twice in parallel, and both
-versions are kept for now:
-
-| | Final-study runners | First-study runners |
-| --- | --- | --- |
-| Purpose | the study reported in the paper | reproduce [docs/results_6_1.md](docs/results_6_1.md) |
-| Profiles | `smoke`, `study` (part A), `sequence_smoke`, `sequence_study` (part B) | `fixed_smoke`, `fixed_study`, `grid`, `mcmc_budget`, `sequence`, `training`, `scaling`, `analyze` |
-| Code | `experiments/fixed_classifier.py`, `experiments/predictor_sequence.py`, `analysis/` | `experiments/{fixed,grid,sequence,training,analysis}.py` |
-| Entry point | profile sets `runner:` | profile sets `experiment._target_` |
-| Documented in | this README | [docs/experiments_6_1.md](docs/experiments_6_1.md) |
-
-Both use the same problems, samplers and cost-accounting rules. Their predictor snapshots are
-drawn differently, though, so individual instances differ between the two sets. New work goes into the final-study runners. The first-study runners will be
-removed once the final study covers what `docs/results_6_1.md` reports (robust training and the
-scaling control are not yet ported).
+profile with `experiment=<name>`.
 
 Every job writes to `outputs/<name>/<date>/<time>/` (sweeps: `multirun/...`; both gitignored),
 including hydra's `.hydra/` snapshot and a `metadata.json` (resolved config, seed, git commit and
 dirty flag, environment).
 
-## Section 6.1: final-study runners
+## Section 6.1
 
 ### Part A: gradient error vs. cost at a fixed predictor
 
@@ -86,10 +72,9 @@ For timing comparisons, limit BLAS threads too (the runner already sets one torc
 | Group | Contents |
 | --- | --- |
 | `problem/` | the binary-classification instance: `d`, `gamma`, `lam`, `tau`, `n`, `n_test` |
-| `predictor/` | how the fixed predictor snapshot is drawn (`classifier/` is the first-study equivalent) |
+| `predictor/` | how the fixed predictor snapshot is drawn |
 | `sampler/` | one yaml per method: `exact_independent`, `importance`, `mcmc_individual`, `mcmc_joint`, `gflownet`, `gflownet_reweighted`, and `categorical_*` for IMDB |
 | `schedule/{smoke,study}/` | per-method budget: protocol (`fresh` or `continuing`) and checkpoints `(updates, num_samples)` |
-| `reference/` | the separable reference used by the first-study scaling control |
 | `experiment/` | profiles that combine the above and set the sweep grid |
 
 Adding a method: write the sampler class, add `configs/sampler/<name>.yaml` (its `_target_`) and
@@ -135,8 +120,20 @@ arm. Output `sequence.csv` has one row per arm and predictor with the cost of th
 cumulative cost, the gradient errors against the exact reference at that predictor, and the
 objective and realised step length of the sequence; `path.npz` holds the predictors and exact
 gradients. Every step is charged for its own gradient estimate, as a training loop would need it.
-This sequence uses the exact gradient; robust training with the samplers' own gradients (part C)
-currently exists only in the first-study `training` profile.
+This sequence uses the exact gradient, not the samplers' own.
+
+### Part C: robust training with estimated gradients
+
+```sh
+uv run gflownet-robustml experiment=robust_smoke          # a few seconds
+uv run gflownet-robustml -m experiment=robust_study       # proposed grid, 12 jobs
+```
+
+Every method takes projected gradient steps from the same predictor using its own estimate, next
+to two controls: `erm` (clean loss) and `exact` (enumerated robust gradient, charged nothing).
+`training.csv` has one row per method and checkpoint with the cost of reaching that predictor, the
+gradient errors there and the exact train and test objectives; `training.npz` holds the predictor
+trajectories. The report command does not read these files yet.
 
 ### Analysing results
 
@@ -161,24 +158,6 @@ fresh) and `cost_vs_error_*.png` (total cost against mean error; filled = reuse,
 Caveats: errors are against the exact enumeration; bands are seed ranges over different problem
 instances, not confidence intervals.
 
-## Section 6.1: first-study runners
-
-The first completed study covers fixed predictors, a matched-budget MCMC check, predictor
-sequences, robust training, a separable scaling control at d = 32, 64 and a network-capacity
-diagnostic. [docs/experiments_6_1.md](docs/experiments_6_1.md) has the commands, cost rules and
-interpretation limits, and [docs/results_6_1.md](docs/results_6_1.md) the results. For example:
-
-```sh
-uv run gflownet-robustml experiment=fixed_smoke
-uv run gflownet-robustml experiment=grid hydra.run.dir=outputs/section61-v2/fixed-grid
-```
-
-The [results notebook](notebooks/results.ipynb) plots that study and the large IMDB benchmark
-from saved outputs (`uv run --group notebook jupyter lab notebooks/results.ipynb`); see
-[notebooks/README.md](notebooks/README.md). The older
-[interactive explorer](notebooks/section61_explorer.ipynb) reads the study before the GFlowNet fix
-and can run small new experiments.
-
 ## Section 6.2: IMDB word substitutions
 
 Needs `uv sync --group imdb`. The application has an
@@ -187,6 +166,8 @@ a [larger exact benchmark](docs/imdb_medium.md) with hundreds of variants per re
 a [large exact benchmark](docs/imdb_large.md) with about 99k variants and matched budgets,
 and an [end-to-end BERT training-size grid](docs/imdb_full.md) using the full substitution space
 (profiles `imdb_restricted`, `imdb_medium`, `imdb_large`, `imdb_full`).
+The [results notebook](notebooks/results.ipynb) plots the large benchmark from saved outputs (see
+[notebooks/README.md](notebooks/README.md)).
 
 ## Checks
 
@@ -205,8 +186,7 @@ src/gflownet_robustml/   library code: cli.py (hydra entry point), problems/, re
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 notebooks/               result notebooks (optional `notebook` group)
-docs/                    spec_6_1.md (experiment spec), experiments_6_1.md and results_6_1.md
-                         (first study), imdb_*.md (Section 6.2); docs/overleaf holds the paper
+docs/                    spec_6_1.md (experiment spec), imdb_*.md (Section 6.2); docs/overleaf holds the paper
 docs/tex/                LaTeX versions of docs/*.md and main.tex (generated)
 ```
 
