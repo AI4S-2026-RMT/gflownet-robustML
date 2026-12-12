@@ -4,3 +4,4 @@ chains: 8
 steps_per_update: 16
 joint_probability: 0.2
 joint_size: 3
+init: mixed # chain starts: random | clean | mixed (chosen in the tuning sweep)

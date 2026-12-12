@@ -30,12 +30,35 @@ def setup(d: int = 5, n: int = 2, gamma: float = 1.0, tau: float = 0.6, seed: in
         {"joint_probability": 1.5},
         {"joint_size": 0},
         {"joint_size": 99},
+        {"init": "data"},
+        {"init": "mixed", "chains": 1},
     ],
 )
 def test_rejects_invalid_parameters(kwargs: dict) -> None:
     _, counting, _ = setup()
     with pytest.raises(ValueError):
         MetropolisSampler(counting, np.random.default_rng(0), **kwargs)
+
+
+@pytest.mark.parametrize("init", ["random", "clean", "mixed"])
+def test_chain_starts_follow_init_and_cost_nothing(init: str) -> None:
+    problem, counting, _ = setup(d=8, n=3)
+    chains = 6
+    states = MetropolisSampler(
+        counting,
+        np.random.default_rng(5),
+        chains=chains,
+        init=init,  # type: ignore[arg-type]
+    ).states
+    random_states = MetropolisSampler(
+        counting, np.random.default_rng(5), chains=chains, init="random"
+    ).states
+    n_clean = {"random": 0, "clean": chains, "mixed": chains // 2}[init]
+    clean = np.broadcast_to(problem.clean_inputs[:, None, :], states.shape)
+    np.testing.assert_array_equal(states[:, :n_clean], clean[:, :n_clean])
+    # the other chains are exactly the uniform starts of init="random" with the same seed
+    np.testing.assert_array_equal(states[:, n_clean:], random_states[:, n_clean:])
+    assert counting.tracker.snapshot().loss_evaluations == 0  # starts need no weights
 
 
 def test_num_samples_must_be_a_multiple_of_chains() -> None:
@@ -58,14 +81,18 @@ def test_proposal_masks_flip_one_or_joint_size_bits() -> None:
     np.testing.assert_allclose(freq, freq.mean(), atol=0.01)
 
 
-@pytest.mark.parametrize("joint_probability", [0.0, 0.2])
-def test_long_run_matches_the_exact_distribution(joint_probability: float) -> None:
+@pytest.mark.parametrize(
+    "joint_probability, init", [(0.0, "random"), (0.2, "random"), (0.0, "clean"), (0.2, "mixed")]
+)
+def test_long_run_matches_the_exact_distribution(joint_probability: float, init: str) -> None:
+    # the chain start changes burn-in only, never the stationary distribution
     problem, counting, theta = setup()
     sampler = MetropolisSampler(
         counting,
         np.random.default_rng(0),
         steps_per_update=200,
         joint_probability=joint_probability,
+        init=init,  # type: ignore[arg-type]
     )
     sampler.update(theta)
     samples = sampler.sample(theta, 8 * 20_000)
@@ -154,3 +181,4 @@ def test_hydra_configs_instantiate_samplers(name: str) -> None:
     assert isinstance(sampler, MetropolisSampler)
     assert sampler.chains == 4
     assert (sampler.joint_probability > 0) == (name == "mcmc_joint")
+    assert sampler.init == "mixed"

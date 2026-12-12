@@ -3,3 +3,4 @@ _target_: gflownet_robustml.samplers.mcmc.MetropolisSampler
 chains: 8
 steps_per_update: 16
 joint_probability: 0.0
+init: mixed # chain starts: random | clean | mixed (chosen in the tuning sweep)
