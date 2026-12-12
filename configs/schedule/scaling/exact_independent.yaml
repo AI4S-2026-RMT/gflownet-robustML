@@ -1,0 +1,13 @@
+# Eight budgets, doubling from 32k to 4M model evaluations (loss + 3 x gradient, N = 64).
+# All on the estimate: 192 S, plus N (d + 1) loss evaluations.
+protocol: fresh
+requires_separable: true # needs gamma = 0
+checkpoints:
+  - {updates: 0, num_samples: 170}
+  - {updates: 0, num_samples: 341}
+  - {updates: 0, num_samples: 682}
+  - {updates: 0, num_samples: 1365}
+  - {updates: 0, num_samples: 2730}
+  - {updates: 0, num_samples: 5461}
+  - {updates: 0, num_samples: 10922}
+  - {updates: 0, num_samples: 21845}

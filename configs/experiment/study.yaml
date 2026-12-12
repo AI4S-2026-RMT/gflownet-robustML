@@ -12,7 +12,7 @@ defaults:
   - /sampler@methods.gflownet.sampler: gflownet
   - /schedule/study@methods.gflownet.schedule: gflownet
   - /sampler@methods.gflownet_reweighted.sampler: gflownet_reweighted
-  - /schedule/study@methods.gflownet_reweighted.schedule: gflownet
+  - /schedule/study@methods.gflownet_reweighted.schedule: gflownet_reweighted
   - _self_
 
 name: study
@@ -25,7 +25,7 @@ problem:
   gamma: 1.0
   tau: 0.5
 
-# Proposed grid; run with `-m` (108 jobs).
+# E1 grid; run with `-m` (108 jobs).
 hydra:
   sweeper:
     params:

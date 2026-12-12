@@ -59,13 +59,15 @@ for every sampler on the same problem instance.
 ```sh
 uv run gflownet-robustml                        # smoke profile, one tiny instance (seconds)
 uv run gflownet-robustml -m                     # smoke sweep over gamma in {0, 1}
-uv run gflownet-robustml -m experiment=study    # the proposed grid: d x gamma x tau x seed (108 jobs)
+uv run gflownet-robustml -m experiment=study    # E1 grid: d x gamma x tau x seed (108 jobs)
+uv run gflownet-robustml -m experiment=scaling  # E2: d = 32, 64 at gamma = 0 (18 jobs)
 uv run gflownet-robustml experiment=study problem.d=12 problem.gamma=1 problem.tau=0.1 seed=2
 uv run gflownet-robustml --cfg job              # print the resolved config
 ```
 
 For timing comparisons, limit BLAS threads too (the runner already sets one torch thread):
-`OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run gflownet-robustml ...`.
+`OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 uv run gflownet-robustml ...`
+(the last one is for Apple's Accelerate, which NumPy uses on macOS).
 
 **Configuration groups**
 
@@ -74,7 +76,7 @@ For timing comparisons, limit BLAS threads too (the runner already sets one torc
 | `problem/` | the binary-classification instance: `d`, `gamma`, `lam`, `tau`, `n`, `n_test` |
 | `predictor/` | how the fixed predictor snapshot is drawn |
 | `sampler/` | one yaml per method: `exact_independent`, `importance`, `mcmc_individual`, `mcmc_joint`, `gflownet`, `gflownet_reweighted`, and `categorical_*` for IMDB |
-| `schedule/{smoke,study}/` | per-method budget: protocol (`fresh` or `continuing`) and checkpoints `(updates, num_samples)` |
+| `schedule/{smoke,study,scaling}/` | per-method budget: protocol (`fresh` or `continuing`) and checkpoints `(updates, num_samples)` |
 | `experiment/` | profiles that combine the above and set the sweep grid |
 
 Adding a method: write the sampler class, add `configs/sampler/<name>.yaml` (its `_target_`) and

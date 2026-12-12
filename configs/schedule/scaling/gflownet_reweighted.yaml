@@ -1,0 +1,12 @@
+# Eight budgets, doubling from 32k to 4M model evaluations (loss + 3 x gradient, N = 64).
+# Half on the estimate, half training (tuned share).
+protocol: continuing
+checkpoints:
+  - {updates: 128, num_samples: 64}
+  - {updates: 256, num_samples: 128}
+  - {updates: 512, num_samples: 256}
+  - {updates: 1024, num_samples: 512}
+  - {updates: 2048, num_samples: 1024}
+  - {updates: 4096, num_samples: 2048}
+  - {updates: 8192, num_samples: 4096}
+  - {updates: 16384, num_samples: 8192}
