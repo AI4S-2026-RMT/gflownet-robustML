@@ -17,6 +17,7 @@ htmlcov/
 outputs/
 multirun/
 reports/
+results/6_1
 
 # local-only notes (plans, scratch, agent/handoff guides)
 docs/local/

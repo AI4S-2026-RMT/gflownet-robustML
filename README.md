@@ -173,6 +173,16 @@ uv run python -m gflownet_robustml.analysis.paper_figures \
 Writes the figures of the four final sweeps as PDFs, plus `table_error.tex`. Give the dated sweep
 folders: a parent folder would mix in older runs.
 
+The final results (CSVs and run metadata) are committed in `results/6_1/`. To rebuild the figures
+from them, without rerunning the sweeps:
+
+```sh
+R=results/6_1
+tar -xJf $R.tar.xz -C results
+uv run python -m gflownet_robustml.analysis.paper_figures \
+    $R/study/*/* $R/scaling/*/* $R/sequence_study/*/* $R/robust_study/*/* reports/figures
+```
+
 ## Section 6.2: IMDB word substitutions
 
 Needs `uv sync --group imdb`. The application has an
