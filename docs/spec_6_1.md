@@ -130,8 +130,7 @@ against a high-accuracy proxy or differences between methods; decided when we ge
 2. How much computation is saved by sharing one sampler across observations and updating it as the
    predictor changes?
 3. Does more accurate sampling improve robust prediction on the chosen application? (Part C here;
-   the IMDB word-substitution experiments of Section 6.2 have their own pages, starting with
-   [the pilot](imdb_restricted.md).)
+   the README describes the IMDb word-substitution experiments of Section 6.2.)
 
 ## 7. Choices the paper leaves open (our resolution, change if you disagree)
 
@@ -150,6 +149,6 @@ against a high-accuracy proxy or differences between methods; decided when we ge
 The modules (package `gflownet_robustml`) are: `problems/` (sections 2, 3), `reference/` (exact
 enumeration and the separable reference), `metrics/` (errors and cost), `samplers/` (section 4),
 and `experiments/` (fixed-predictor, sequence, robust-training and analysis runners), configured
-by the hydra groups in `configs/`. The IMDB experiments live in `imdb/` and reuse the same
+by the hydra groups in `configs/`. The IMDb experiments live in `imdb/` and reuse the same
 interfaces through categorical problems and samplers. See
 the profiles in `configs/experiment/` for concrete budgets and the README for commands.

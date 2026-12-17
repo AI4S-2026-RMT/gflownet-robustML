@@ -1,0 +1,11 @@
+# @package _global_
+# IMDb, out-of-sample test: the heads trained by imdb_training on cohort 1, evaluated exactly on
+# every review of cohort 2. No training.
+name: imdb_training_cohort2
+experiment:
+  _target_: gflownet_robustml.imdb.head_training.run_external
+  assets: outputs/imdb-assets
+  heads: outputs/imdb/training/linear
+  cohort: outputs/imdb/cohort2/lr0.01
+  lam: 0.25
+  epsilon: 0.5

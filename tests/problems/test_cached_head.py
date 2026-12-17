@@ -8,6 +8,7 @@ from scipy.special import expit, logsumexp
 from gflownet_robustml.metrics import CostTracker, CountingCategoricalProblem
 from gflownet_robustml.problems import (
     CachedHeadProblem,
+    CachedMLPHeadProblem,
     CategoricalProblem,
     EnumerableProblem,
     legal_states,
@@ -147,3 +148,71 @@ def test_counting_wrapper_charges_and_forwards_constraints() -> None:
     counting.loss_gradient(np.zeros(5), np.arange(2), x)
     snapshot = counting.tracker.snapshot()
     assert (snapshot.loss_evaluations, snapshot.gradient_evaluations) == (2, 2)
+
+
+def make_mlp(hidden: int = 3, seed: int = 0) -> CachedMLPHeadProblem:
+    rng = np.random.default_rng(seed)
+    features = [
+        rng.normal(size=(len(legal_states(a, c)), 5)) for a, c in zip(ARITY, CAPS, strict=True)
+    ]
+    return CachedMLPHeadProblem(features, [1, 0], ARITY, CAPS, 0.4, 1.3, hidden=hidden)
+
+
+def test_mlp_head_loss_is_the_two_layer_logistic_loss() -> None:
+    problem = make_mlp()
+    rng = np.random.default_rng(4)
+    a, w, v = rng.normal(size=5), rng.normal(size=(3, 5)), rng.normal(size=3)
+    theta = np.concatenate([a, w.ravel(), v])
+    assert problem.num_parameters == theta.size == 4 * 5 + 3
+    for i, label in enumerate((1, 0)):
+        states = legal_states(ARITY[i], CAPS[i])
+        phi = problem.features(np.full(len(states), i), states)
+        logit = phi @ a + np.tanh(phi @ w.T) @ v
+        probability = expit(logit) if label == 1 else 1 - expit(logit)
+        np.testing.assert_allclose(
+            problem.loss(theta, np.full(len(states), i), states), -np.log(probability)
+        )
+
+
+def test_mlp_head_gradient_matches_finite_differences() -> None:
+    problem = make_mlp()
+    theta = np.random.default_rng(5).normal(size=problem.num_parameters)
+    obs = np.array([0, 0, 1, 1])
+    x = np.array([[0, 0, 0, 0], [2, 1, 0, 0], [0, 0, 0, 0], [0, 0, 2, 0]])
+    grad = problem.loss_gradient(theta, obs, x)
+    for k in range(problem.num_parameters):
+        h = np.zeros_like(theta)
+        h[k] = 1e-6
+        fd = (problem.loss(theta + h, obs, x) - problem.loss(theta - h, obs, x)) / 2e-6
+        np.testing.assert_allclose(grad[:, k], fd, atol=1e-7)
+
+
+def test_mlp_head_is_non_convex() -> None:
+    problem = make_mlp()
+    obs = np.array([0, 1])
+    x = np.zeros((2, 4), dtype=np.int64)
+    # convexity fails along v * tanh(W phi): f(midpoint) > mean of f at the ends for some pair
+    rng = np.random.default_rng(8)
+    violated = False
+    for _ in range(200):
+        t0, t1 = rng.normal(scale=2, size=(2, problem.num_parameters))
+        mid = problem.loss((t0 + t1) / 2, obs, x)
+        ends = (problem.loss(t0, obs, x) + problem.loss(t1, obs, x)) / 2
+        violated = violated or bool(np.any(mid > ends + 1e-9))
+    assert violated
+    with pytest.raises(ValueError, match="hidden"):
+        make_mlp(hidden=0)
+
+
+def test_mirrored_start_is_the_linear_head_but_trains_the_hidden_layer() -> None:
+    problem, linear = make_mlp(hidden=4), make()
+    a = np.random.default_rng(9).normal(size=5)
+    theta = problem.initial_parameters(a, np.random.default_rng(10), 1.0, 1.5)
+    obs = np.array([0, 0, 1])
+    x = np.array([[0, 0, 0, 0], [2, 1, 0, 0], [0, 0, 2, 0]])
+    np.testing.assert_allclose(problem.loss(theta, obs, x), linear.loss(a, obs, x), atol=1e-12)
+    p, h = 5, 4
+    grad_w = problem.loss_gradient(theta, obs, x)[:, p : p + h * p]
+    assert np.abs(grad_w).max() > 0.1  # W moves from the first step
+    with pytest.raises(ValueError, match="even"):
+        make_mlp(hidden=3).initial_parameters(a, np.random.default_rng(0), 1.0, 1.0)

@@ -157,8 +157,7 @@ than importance sampling or discrete MCMC?
 \item How much computation is saved by sharing one sampler across observations and updating it as the
 predictor changes?
 \item Does more accurate sampling improve robust prediction on the chosen application? (Part C here;
-the IMDB word-substitution experiments of Section 6.2 have their own pages, starting with
-\hyperref[doc:imdb_restricted]{the pilot}.)
+the README describes the IMDb word-substitution experiments of Section 6.2.)
 \end{enumerate}
 
 \subsection{7. Choices the paper leaves open (our resolution, change if you disagree)}\label{spec_6_1:7-choices-the-paper-leaves-open-our-resolution-change-if-you-disagree}
@@ -183,6 +182,6 @@ Larger $d$ reference & Exact coordinatewise two-point sums for the $\gamma=0$ sc
 The modules (package \texttt{gflownet\_\allowbreak{}robustml}) are: \texttt{problems/\allowbreak{}} (sections 2, 3), \texttt{reference/\allowbreak{}} (exact
 enumeration and the separable reference), \texttt{metrics/\allowbreak{}} (errors and cost), \texttt{samplers/\allowbreak{}} (section 4),
 and \texttt{experiments/\allowbreak{}} (fixed-predictor, sequence, robust-training and analysis runners), configured
-by the hydra groups in \texttt{configs/\allowbreak{}}. The IMDB experiments live in \texttt{imdb/\allowbreak{}} and reuse the same
+by the hydra groups in \texttt{configs/\allowbreak{}}. The IMDb experiments live in \texttt{imdb/\allowbreak{}} and reuse the same
 interfaces through categorical problems and samplers. See
 the profiles in \texttt{configs/\allowbreak{}experiment/\allowbreak{}} for concrete budgets and the README for commands.

@@ -1,0 +1,4 @@
+# Self-normalized IS with the transport prior exp(-changes / epsilon) as proposal: exact draws
+# over each observation's legal edits, weights exp(loss / (lam * epsilon)).
+_target_: gflownet_robustml.samplers.categorical.CategoricalImportanceSampler
+proposal: prior

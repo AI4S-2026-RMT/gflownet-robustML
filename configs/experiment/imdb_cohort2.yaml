@@ -1,0 +1,17 @@
+# @package _global_
+# IMDb, cohort 2: replication on 192 longer reviews (201-320 words), disjoint from cohort 1.
+# Reviews whose longest variant exceeds BERT's 512 tokens are excluded; every other setting is
+# that of imdb_cohort1. Run with `-m` (2 jobs: the two smooth paths).
+defaults:
+  - imdb_cohort1
+  - _self_
+name: imdb_cohort2
+experiment:
+  screen: {max_tokens: 512}
+  min_words: 201
+  max_words: 320
+
+hydra:
+  sweeper:
+    params:
+      experiment.head_step: 0.002,0.01

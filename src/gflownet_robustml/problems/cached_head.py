@@ -176,3 +176,78 @@ class CachedHeadProblem:
                 raise ValueError("perturbation exceeds the change budget")
             rows[mask] = self._offsets[i] + local
         return rows
+
+
+class CachedMLPHeadProblem(CachedHeadProblem):
+    """Non-convex head on the same cached features: a linear term plus one tanh hidden layer.
+
+    The logit is ``phi @ a + v @ tanh(W @ phi)`` with ``theta = [a, W (row-major), v]`` of size
+    ``(hidden + 1) * p + hidden``. The product ``v * tanh(W phi)`` makes the loss non-convex in
+    ``theta``, which the linear head (:class:`CachedHeadProblem`) is not. Started from
+    :meth:`initial_parameters` it is exactly the linear head ``a``, so both heads begin at the
+    same predictor and differ only in what training can reach. The hidden layer
+    sees the intercept column of ``phi`` like every other feature. Everything else (legal
+    variants, change cost, target) is inherited unchanged.
+    """
+
+    def __init__(self, *args, hidden: int, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        if hidden < 1:
+            raise ValueError("need hidden >= 1")
+        self.hidden = int(hidden)
+
+    @property
+    def num_features(self) -> int:
+        return self._features.shape[1]
+
+    @property
+    def num_parameters(self) -> int:
+        return (self.hidden + 1) * self.num_features + self.hidden
+
+    def initial_parameters(
+        self, linear: ArrayLike, rng: np.random.Generator, scale: float, output_scale: float
+    ) -> Array:
+        """Parameters whose predictor is exactly the linear head ``linear``.
+
+        The hidden units come in mirrored pairs: equal rows of ``W ~ N(0, scale^2 / p)`` and
+        output weights ``+output_scale`` and ``-output_scale``. Their outputs cancel at the start,
+        while ``W`` gets gradients from the first step; with ``v = 0`` instead it would get none
+        until ``v`` grows, and the hidden layer would stay almost unused in a short run.
+        """
+        p, h = self.num_features, self.hidden
+        linear = np.asarray(linear, dtype=np.float64)
+        if linear.shape != (p,):
+            raise ValueError(f"need a linear head of size {p}")
+        if h % 2 or output_scale <= 0:
+            raise ValueError("a mirrored start needs an even hidden size and output_scale > 0")
+        half = rng.normal(scale=scale / np.sqrt(p), size=(h // 2, p))
+        v = np.concatenate([np.full(h // 2, output_scale), np.full(h // 2, -output_scale)])
+        return np.concatenate([linear, np.vstack([half, half]).ravel(), v])
+
+    def _unpack(self, theta: Array) -> tuple[Array, Array, Array]:
+        p, h = self.num_features, self.hidden
+        theta = np.asarray(theta, dtype=np.float64)
+        if theta.shape != (self.num_parameters,):
+            raise ValueError(f"expected theta of size {self.num_parameters}")
+        return theta[:p], theta[p : p + h * p].reshape(h, p), theta[p + h * p :]
+
+    def _logits(self, theta: Array, obs: IntArray, x: IntArray) -> tuple[Array, Array, Array]:
+        a, w, v = self._unpack(theta)
+        phi = self.features(obs, x)
+        hidden = np.tanh(phi @ w.T)
+        return phi @ a + hidden @ v, phi, hidden
+
+    def loss(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
+        logits, _, _ = self._logits(theta, obs, x)
+        return np.logaddexp(0.0, (1 - 2 * self._labels[np.asarray(obs)]) * logits)
+
+    def loss_gradient(self, theta: Array, obs: IntArray, x: IntArray) -> Array:
+        _, _, v = self._unpack(theta)
+        logits, phi, hidden = self._logits(theta, obs, x)
+        residual = expit(logits) - self._labels[np.asarray(obs)]  # d loss / d logit
+        back = residual[:, None] * (1 - hidden**2) * v  # d loss / d (W phi), (B, h)
+        grad_w = back[:, :, None] * phi[:, None, :]
+        return np.concatenate(
+            [residual[:, None] * phi, grad_w.reshape(len(phi), -1), residual[:, None] * hidden],
+            axis=1,
+        )

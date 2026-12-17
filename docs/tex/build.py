@@ -19,13 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DOCS = HERE.parent
-ORDER = [
-    "spec_6_1",
-    "imdb_restricted",
-    "imdb_medium",
-    "imdb_large",
-    "imdb_full",
-]
+ORDER = ["spec_6_1"]
 SECTIONS = ["section", "subsection", "subsubsection", "paragraph"]
 TEXT_ESCAPES = {
     "\\": r"\textbackslash{}",
