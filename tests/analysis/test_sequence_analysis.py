@@ -69,6 +69,8 @@ def test_aggregate_sequence_summarises_each_arm(results: Path) -> None:
     np.testing.assert_allclose(reuse.error_high, [0.4, 0.1, 0.3])
     np.testing.assert_allclose(reuse.mean_error, [0.2, 0.2])  # (0.4+0.1+0.1)/3, (0.2+0.1+0.3)/3
     np.testing.assert_allclose(reuse.total_loss_evaluations, [140, 140])
+    np.testing.assert_allclose(reuse.total_gradient_evaluations, [3, 3])  # 1 per step
+    np.testing.assert_allclose(reuse.total_model_evaluations, [149, 149])  # 140 + 3 x 3
     np.testing.assert_allclose(reuse.total_seconds, [1.4, 1.4])
 
 
@@ -77,7 +79,7 @@ def test_reuse_savings_are_paired_per_seed(results: Path) -> None:
     assert [s.sampler for s in savings] == ["mcmc"]  # importance has no reuse arm to pair with
     (saving,) = savings
     assert saving.seeds == 2
-    assert saving.loss_evaluation_ratio == pytest.approx(140 / 300)
+    assert saving.model_evaluation_ratio == pytest.approx(149 / 309)
     assert saving.seconds_ratio == pytest.approx(1.4 / 3.0)
     # per-seed error ratios: seed 0: 0.2/0.3, seed 1: 0.2/0.2 -> median of (0.667, 1.0)
     assert saving.error_ratio == pytest.approx(np.median([0.2 / 0.3, 1.0]))
@@ -113,11 +115,33 @@ def test_build_sequence_report_writes_tables_and_figures(results: Path, tmp_path
     assert all(p.is_file() and p.stat().st_size > 0 for p in written)
     lines = (out / "reuse_vs_fresh.csv").read_text().splitlines()
     assert lines[0] == (
-        "d,gamma,tau,step_length,sampler,seeds,loss_evaluation_ratio,seconds_ratio,error_ratio"
+        "d,gamma,tau,step_length,sampler,seeds,model_evaluation_ratio,seconds_ratio,error_ratio"
     )
-    assert len(lines) == 2 and lines[1].startswith("8,1.0,0.5,0.25,mcmc,2,0.4666")
+    assert len(lines) == 2 and lines[1].startswith("8,1.0,0.5,0.25,mcmc,2,0.4822")
 
 
 def test_command_line_detects_sequence_results(results: Path, tmp_path: Path, capsys) -> None:
     main([str(results), str(tmp_path / "out")])
     assert "reuse_vs_fresh.csv" in capsys.readouterr().out
+
+
+def test_budget_arms_are_split_into_sampler_and_budget(tmp_path: Path) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    context = {"d": 8, "gamma": 1.0, "tau": 0.5, "seed": 0, "steps": 1, "step_length": 0.25}
+    records = []
+    for budget in ("b16k", "b65k"):
+        for mode in ("fresh", "reuse"):
+            label = f"mcmc_joint_{budget}_{mode}"
+            records += step_records(label, mode, [0.3, 0.2], [100, 20], [1.0, 0.2])
+    write_records(run / "sequence.csv", context, records, StepRecord)
+    curves = aggregate_sequence(load_metrics(tmp_path, "sequence.csv"))
+    assert {(c.base_sampler, c.budget) for c in curves} == {
+        ("mcmc_joint", "b16k"),
+        ("mcmc_joint", "b65k"),
+    }
+    assert {p.name for p in build_sequence_report(tmp_path, tmp_path / "out")} >= {
+        "error_along_path_d8_step0.25_b16k.png",
+        "error_along_path_d8_step0.25_b65k.png",
+        "cost_vs_error_d8_step0.25.png",
+    }

@@ -21,8 +21,6 @@ HERE = Path(__file__).resolve().parent
 DOCS = HERE.parent
 ORDER = [
     "spec_6_1",
-    "experiments_6_1",
-    "results_6_1",
     "imdb_restricted",
     "imdb_medium",
     "imdb_large",

@@ -1,6 +1,7 @@
-# Metropolis MCMC: 80% single-bit flips, 20% joint flips of 3 bits.
+# Metropolis MCMC: 80% single-bit flips, 20% joint flips of 2 bits.
 _target_: gflownet_robustml.samplers.mcmc.MetropolisSampler
 chains: 8
 steps_per_update: 16
 joint_probability: 0.2
-joint_size: 3
+joint_size: 2
+init: mixed # chain starts: random | clean | mixed (chosen by experiment=tune)

@@ -39,12 +39,17 @@ from gflownet_robustml.metrics import (
     effective_sample_size,
     gradient_errors,
 )
-from gflownet_robustml.problems.base import Array, EnumerableProblem, Problem
+from gflownet_robustml.problems import BinaryClassificationProblem
+from gflownet_robustml.problems.base import Array, Problem
 from gflownet_robustml.reference import ExactReference, enumerate_reference
+from gflownet_robustml.reference.independent import independent_reference
 from gflownet_robustml.samplers import Sampler, Samples, estimate_gradients
 from gflownet_robustml.seeding import SAMPLER_STREAM, THETA_STREAM, make_rng, name_key
 
 log = logging.getLogger(__name__)
+
+# Largest d of the paper grid; above it only separable problems have a feasible exact reference.
+MAX_ENUMERATED_D = 16
 
 SamplerFactory = Callable[[Problem, np.random.Generator], Sampler]
 
@@ -198,10 +203,15 @@ def run_experiment(cfg: DictConfig, output_dir: Path) -> list[CheckpointRecord]:
     return records
 
 
-def _timed_reference(problem: EnumerableProblem, theta: Array, output_dir: Path) -> ExactReference:
+def _timed_reference(
+    problem: BinaryClassificationProblem, theta: Array, output_dir: Path
+) -> ExactReference:
     """Compute and save the exact reference. Never charged to any method."""
+    if problem.d > MAX_ENUMERATED_D and not problem.separable:
+        raise ValueError(f"no exact reference for a non-separable problem with d={problem.d}")
+    reference = independent_reference if problem.d > MAX_ENUMERATED_D else enumerate_reference
     start = time.perf_counter()
-    exact = enumerate_reference(problem, theta)
+    exact = reference(problem, theta)
     output_dir.mkdir(parents=True, exist_ok=True)
     np.savez(output_dir / "reference.npz", theta=theta, gradients=exact.gradients)
     summary: Mapping[str, float] = {

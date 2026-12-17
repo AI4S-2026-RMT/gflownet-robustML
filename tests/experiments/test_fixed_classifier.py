@@ -67,9 +67,36 @@ def test_schedule_from_config() -> None:
     cfg = compose_config("experiment=study")
     schedule = Schedule.from_config(cfg.methods.gflownet.schedule)
     assert schedule.protocol == "continuing"
-    assert schedule.checkpoints[0] == Checkpoint(128, 32)
+    assert schedule.checkpoints[0] == Checkpoint(160, 64)
     assert not schedule.requires_separable
     assert Schedule.from_config(cfg.methods.exact_independent.schedule).requires_separable
+
+
+@pytest.mark.parametrize("profile, doublings", [("study", 6), ("scaling", 8)])
+def test_every_method_spends_the_same_budget_ladder(profile: str, doublings: int) -> None:
+    cfg = compose_config(f"experiment={profile}")
+    n, d = 64, max(16, int(cfg.problem.d))
+    assert len(cfg.methods) == 6
+    for name, method in cfg.methods.items():
+        schedule = Schedule.from_config(method.schedule)
+        assert len(schedule.checkpoints) == doublings
+        for k, cp in enumerate(schedule.checkpoints):
+            u, s = cp.updates, cp.num_samples
+            # loss evaluations per method, from the cost table of the plan
+            if name == "exact_independent":
+                loss = n * (d + 1)
+            elif name == "importance":
+                loss = n * s
+            elif name.startswith("mcmc"):
+                sampler = method.sampler
+                loss = n * sampler.chains * (1 + u * sampler.steps_per_update) + n * s
+                assert s % sampler.chains == 0
+            else:
+                loss = n + method.sampler.batch_size * u
+                loss += n * s if method.sampler.reweight else 0
+            # the exact sampler's fixed N (d + 1) is visible at the smallest budget
+            tolerance = n * (d + 1) if name == "exact_independent" else 0.02 * 2 ** (15 + k)
+            assert loss + 3 * n * s == pytest.approx(2 ** (15 + k), abs=tolerance), (name, k)
 
 
 # ---------------------------------------------------------------------- run_method
@@ -210,3 +237,15 @@ def test_all_methods_see_the_same_instance_and_predictor(tmp_path: Path) -> None
     problem = BinaryClassificationProblem.generate(d=6, n=6, gamma=1.0, tau=0.5, seed=0)
     exact = enumerate_reference(problem, reference["theta"])
     np.testing.assert_allclose(reference["gradients"], exact.gradients)
+
+
+def test_large_separable_problems_use_the_per_bit_reference(tmp_path: Path) -> None:
+    # 2**32 perturbations cannot be enumerated, so finishing shows which reference ran
+    run_experiment(compose_config(*SMALL, "problem.d=32", "problem.gamma=0"), tmp_path)
+    assert np.load(tmp_path / "reference.npz")["gradients"].shape == (6, 32)
+
+
+def test_large_non_separable_problems_are_refused(tmp_path: Path) -> None:
+    cfg = compose_config(*SMALL, "problem.d=17", "problem.gamma=1")
+    with pytest.raises(ValueError, match="non-separable"):
+        run_experiment(cfg, tmp_path)

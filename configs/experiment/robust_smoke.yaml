@@ -1,0 +1,37 @@
+# @package _global_
+# Part C of experiment 6.1 (smoke profile): robust training with estimated gradients.
+defaults:
+  - /sampler@methods.importance.sampler: importance
+  - /sampler@methods.mcmc_individual.sampler: mcmc_individual
+  - /sampler@methods.gflownet.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted.sampler: gflownet_reweighted
+  - _self_
+
+name: robust_smoke
+
+runner: gflownet_robustml.experiments.robust_training.run_experiment
+
+problem:
+  d: 8
+  gamma: 1.0
+  tau: 0.5
+
+training:
+  steps: 3
+  step_size: 1.0
+  checkpoints: [0, 3]
+
+methods:
+  importance:
+    arm: {initial_updates: 0, updates: 0, num_samples: 16}
+  mcmc_individual:
+    arm: {initial_updates: 2, updates: 1, num_samples: 16}
+  gflownet:
+    arm: {initial_updates: 64, updates: 8, num_samples: 16}
+  gflownet_reweighted:
+    arm: {initial_updates: 64, updates: 8, num_samples: 16}
+
+hydra:
+  sweeper:
+    params:
+      problem.gamma: 0,1

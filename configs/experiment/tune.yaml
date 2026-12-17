@@ -1,0 +1,346 @@
+# @package _global_
+# E0: tuning sweep on the fixed-predictor runner. A prerequisite, not a result. Run with `-m`
+# (12 jobs), then apply the rule with `python -m gflownet_robustml.analysis.tuning <multirun dir>`.
+#
+# Selection rule, fixed before running: per method, the configuration with the lowest median over
+# the 12 instances of log10(averaged-gradient error), averaged over the two checkpoints. The
+# reweighted GFlowNet takes the learning rate and width chosen for the plain one and selects only
+# its share. One configuration per method for all settings. Seeds 100, 101 are for tuning only.
+#
+# Both checkpoints cost about 262k and 1.05M model evaluations (loss + 3 x gradient, N = 64).
+# s1/s2/s3 is the share of that budget spent on the estimate, the rest on burn-in or training:
+#   mcmc                 25% / 50% / 88%
+#   gflownet              9% / 38% / 75%
+#   gflownet_reweighted  12% / 50% / 88%
+defaults:
+  - /sampler@methods.importance__flip50.sampler: importance
+  - /sampler@methods.importance__flip20.sampler: importance
+  - /sampler@methods.importance__flip05.sampler: importance
+  - /sampler@methods.mcmc_individual__random_s1.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__random_s2.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__random_s3.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__clean_s1.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__clean_s2.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__clean_s3.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__mixed_s1.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__mixed_s2.sampler: mcmc_individual
+  - /sampler@methods.mcmc_individual__mixed_s3.sampler: mcmc_individual
+  - /sampler@methods.mcmc_joint__size2_random_s1.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_random_s2.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_random_s3.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_clean_s1.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_clean_s2.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_clean_s3.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_mixed_s1.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_mixed_s2.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size2_mixed_s3.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_random_s1.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_random_s2.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_random_s3.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_clean_s1.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_clean_s2.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_clean_s3.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_mixed_s1.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_mixed_s2.sampler: mcmc_joint
+  - /sampler@methods.mcmc_joint__size3_mixed_s3.sampler: mcmc_joint
+  - /sampler@methods.gflownet__lr3e-4_h64_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-4_h64_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-4_h64_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-4_h128_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-4_h128_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-4_h128_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-3_h64_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-3_h64_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-3_h64_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-3_h128_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-3_h128_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-3_h128_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-3_h64_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-3_h64_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-3_h64_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-3_h128_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-3_h128_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr3e-3_h128_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-2_h64_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-2_h64_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-2_h64_s3.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-2_h128_s1.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-2_h128_s2.sampler: gflownet
+  - /sampler@methods.gflownet__lr1e-2_h128_s3.sampler: gflownet
+  - /sampler@methods.gflownet_reweighted__lr3e-4_h64_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-4_h64_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-4_h64_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-4_h128_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-4_h128_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-4_h128_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-3_h64_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-3_h64_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-3_h64_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-3_h128_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-3_h128_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-3_h128_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-3_h64_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-3_h64_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-3_h64_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-3_h128_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-3_h128_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr3e-3_h128_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-2_h64_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-2_h64_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-2_h64_s3.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-2_h128_s1.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-2_h128_s2.sampler: gflownet_reweighted
+  - /sampler@methods.gflownet_reweighted__lr1e-2_h128_s3.sampler: gflownet_reweighted
+  - _self_
+
+name: tune
+
+runner: gflownet_robustml.experiments.fixed_classifier.run_experiment
+
+problem:
+  d: 12
+  gamma: 1.0
+  tau: 0.1
+
+methods:
+  importance__flip50:
+    sampler: {flip_probability: 0.5}
+    schedule: {protocol: fresh, checkpoints: [{updates: 0, num_samples: 1024}, {updates: 0, num_samples: 4096}]}
+  importance__flip20:
+    sampler: {flip_probability: 0.2}
+    schedule: {protocol: fresh, checkpoints: [{updates: 0, num_samples: 1024}, {updates: 0, num_samples: 4096}]}
+  importance__flip05:
+    sampler: {flip_probability: 0.05}
+    schedule: {protocol: fresh, checkpoints: [{updates: 0, num_samples: 1024}, {updates: 0, num_samples: 4096}]}
+  mcmc_individual__random_s1:
+    sampler: {init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_individual__random_s2:
+    sampler: {init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_individual__random_s3:
+    sampler: {init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_individual__clean_s1:
+    sampler: {init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_individual__clean_s2:
+    sampler: {init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_individual__clean_s3:
+    sampler: {init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_individual__mixed_s1:
+    sampler: {init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_individual__mixed_s2:
+    sampler: {init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_individual__mixed_s3:
+    sampler: {init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_joint__size2_random_s1:
+    sampler: {joint_size: 2, init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_joint__size2_random_s2:
+    sampler: {joint_size: 2, init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_joint__size2_random_s3:
+    sampler: {joint_size: 2, init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_joint__size2_clean_s1:
+    sampler: {joint_size: 2, init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_joint__size2_clean_s2:
+    sampler: {joint_size: 2, init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_joint__size2_clean_s3:
+    sampler: {joint_size: 2, init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_joint__size2_mixed_s1:
+    sampler: {joint_size: 2, init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_joint__size2_mixed_s2:
+    sampler: {joint_size: 2, init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_joint__size2_mixed_s3:
+    sampler: {joint_size: 2, init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_joint__size3_random_s1:
+    sampler: {joint_size: 3, init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_joint__size3_random_s2:
+    sampler: {joint_size: 3, init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_joint__size3_random_s3:
+    sampler: {joint_size: 3, init: random}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_joint__size3_clean_s1:
+    sampler: {joint_size: 3, init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_joint__size3_clean_s2:
+    sampler: {joint_size: 3, init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_joint__size3_clean_s3:
+    sampler: {joint_size: 3, init: clean}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  mcmc_joint__size3_mixed_s1:
+    sampler: {joint_size: 3, init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 24, num_samples: 256}, {updates: 96, num_samples: 1024}]}
+  mcmc_joint__size3_mixed_s2:
+    sampler: {joint_size: 3, init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 16, num_samples: 512}, {updates: 64, num_samples: 2048}]}
+  mcmc_joint__size3_mixed_s3:
+    sampler: {joint_size: 3, init: mixed}
+    schedule: {protocol: fresh, checkpoints: [{updates: 4, num_samples: 896}, {updates: 16, num_samples: 3584}]}
+  gflownet__lr3e-4_h64_s1:
+    sampler: {learning_rate: 0.0003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr3e-4_h64_s2:
+    sampler: {learning_rate: 0.0003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr3e-4_h64_s3:
+    sampler: {learning_rate: 0.0003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr3e-4_h128_s1:
+    sampler: {learning_rate: 0.0003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr3e-4_h128_s2:
+    sampler: {learning_rate: 0.0003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr3e-4_h128_s3:
+    sampler: {learning_rate: 0.0003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr1e-3_h64_s1:
+    sampler: {learning_rate: 0.001, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr1e-3_h64_s2:
+    sampler: {learning_rate: 0.001, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr1e-3_h64_s3:
+    sampler: {learning_rate: 0.001, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr1e-3_h128_s1:
+    sampler: {learning_rate: 0.001, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr1e-3_h128_s2:
+    sampler: {learning_rate: 0.001, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr1e-3_h128_s3:
+    sampler: {learning_rate: 0.001, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr3e-3_h64_s1:
+    sampler: {learning_rate: 0.003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr3e-3_h64_s2:
+    sampler: {learning_rate: 0.003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr3e-3_h64_s3:
+    sampler: {learning_rate: 0.003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr3e-3_h128_s1:
+    sampler: {learning_rate: 0.003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr3e-3_h128_s2:
+    sampler: {learning_rate: 0.003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr3e-3_h128_s3:
+    sampler: {learning_rate: 0.003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr1e-2_h64_s1:
+    sampler: {learning_rate: 0.01, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr1e-2_h64_s2:
+    sampler: {learning_rate: 0.01, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr1e-2_h64_s3:
+    sampler: {learning_rate: 0.01, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet__lr1e-2_h128_s1:
+    sampler: {learning_rate: 0.01, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1855, num_samples: 128}, {updates: 7424, num_samples: 512}]}
+  gflownet__lr1e-2_h128_s2:
+    sampler: {learning_rate: 0.01, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1280, num_samples: 512}, {updates: 5120, num_samples: 2048}]}
+  gflownet__lr1e-2_h128_s3:
+    sampler: {learning_rate: 0.01, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 512, num_samples: 1024}, {updates: 2048, num_samples: 4096}]}
+  gflownet_reweighted__lr3e-4_h64_s1:
+    sampler: {learning_rate: 0.0003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr3e-4_h64_s2:
+    sampler: {learning_rate: 0.0003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr3e-4_h64_s3:
+    sampler: {learning_rate: 0.0003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr3e-4_h128_s1:
+    sampler: {learning_rate: 0.0003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr3e-4_h128_s2:
+    sampler: {learning_rate: 0.0003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr3e-4_h128_s3:
+    sampler: {learning_rate: 0.0003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr1e-3_h64_s1:
+    sampler: {learning_rate: 0.001, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr1e-3_h64_s2:
+    sampler: {learning_rate: 0.001, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr1e-3_h64_s3:
+    sampler: {learning_rate: 0.001, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr1e-3_h128_s1:
+    sampler: {learning_rate: 0.001, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr1e-3_h128_s2:
+    sampler: {learning_rate: 0.001, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr1e-3_h128_s3:
+    sampler: {learning_rate: 0.001, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr3e-3_h64_s1:
+    sampler: {learning_rate: 0.003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr3e-3_h64_s2:
+    sampler: {learning_rate: 0.003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr3e-3_h64_s3:
+    sampler: {learning_rate: 0.003, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr3e-3_h128_s1:
+    sampler: {learning_rate: 0.003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr3e-3_h128_s2:
+    sampler: {learning_rate: 0.003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr3e-3_h128_s3:
+    sampler: {learning_rate: 0.003, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr1e-2_h64_s1:
+    sampler: {learning_rate: 0.01, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr1e-2_h64_s2:
+    sampler: {learning_rate: 0.01, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr1e-2_h64_s3:
+    sampler: {learning_rate: 0.01, hidden: [64, 64]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+  gflownet_reweighted__lr1e-2_h128_s1:
+    sampler: {learning_rate: 0.01, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1791, num_samples: 128}, {updates: 7167, num_samples: 512}]}
+  gflownet_reweighted__lr1e-2_h128_s2:
+    sampler: {learning_rate: 0.01, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 1023, num_samples: 512}, {updates: 4096, num_samples: 2048}]}
+  gflownet_reweighted__lr1e-2_h128_s3:
+    sampler: {learning_rate: 0.01, hidden: [128, 128]}
+    schedule: {protocol: continuing, checkpoints: [{updates: 255, num_samples: 896}, {updates: 1024, num_samples: 3584}]}
+
+hydra:
+  sweeper:
+    params:
+      problem.gamma: 0,1,2
+      problem.tau: 0.1,1
+      seed: 100,101

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gflownet_robustml.analysis import Curve, aggregate, build_report, cost_to_reach, load_metrics
+from gflownet_robustml.analysis import Curve, aggregate, build_report, load_metrics
 from gflownet_robustml.analysis.report import main
 from gflownet_robustml.experiments.records import CheckpointRecord, write_records
 
@@ -63,6 +63,8 @@ def test_aggregate_takes_median_and_range_over_seeds(results: Path) -> None:
     np.testing.assert_allclose(a.error_low, [0.6, 0.2, 0.1])
     np.testing.assert_allclose(a.error_high, [1.0, 0.4, 0.3])
     np.testing.assert_allclose(a.loss_evaluations, [100, 400, 1600])
+    np.testing.assert_allclose(a.gradient_evaluations, [100, 400, 1600])
+    np.testing.assert_allclose(a.model_evaluations, [400, 1600, 6400])  # loss + 3 x gradient
     np.testing.assert_allclose(a.seconds, [0.1, 0.4, 1.6])
 
 
@@ -90,32 +92,29 @@ def test_aggregate_validates_error_name(results: Path) -> None:
         aggregate(load_metrics(results), "bogus")
 
 
-def test_cost_to_reach_returns_first_checkpoint_under_target(results: Path) -> None:
-    a = curve_of(aggregate(load_metrics(results)), "a")  # median errors 0.8, 0.3, 0.2
-    assert cost_to_reach(a, 0.3) == 400
-    assert cost_to_reach(a, 0.3, "seconds") == pytest.approx(0.4)
-    assert cost_to_reach(a, 0.9) == 100
-    assert np.isnan(cost_to_reach(a, 0.1))  # never reached
-    with pytest.raises(ValueError, match="cost"):
-        cost_to_reach(a, 0.3, "bogus")
+def test_gradient_weight_sets_the_cost_of_a_gradient_evaluation(results: Path) -> None:
+    a = curve_of(aggregate(load_metrics(results), gradient_weight=1.0), "a")
+    np.testing.assert_allclose(a.model_evaluations, [200, 800, 3200])
+    with pytest.raises(ValueError, match="gradient_weight"):
+        aggregate(load_metrics(results), gradient_weight=-1.0)
 
 
 def test_build_report_writes_tables_and_figures(results: Path, tmp_path: Path) -> None:
     out = tmp_path / "report"
-    written = build_report(results, out, targets=(0.3,))
+    written = build_report(results, out)
     assert {p.name for p in written} == {
         "curves.csv",
-        "cost_to_target.csv",
-        "error_vs_loss_evaluations_d8.png",
+        "error_vs_model_evaluations_d8.png",
         "error_vs_seconds_d8.png",
     }
     assert all(p.is_file() and p.stat().st_size > 0 for p in written)
-    lines = (out / "cost_to_target.csv").read_text().splitlines()
-    assert lines[0] == "d,gamma,tau,method,target_error,loss_evaluations,seconds"
-    assert any(line.startswith("8,1.0,0.5,a,0.3,400.0") for line in lines)
-    assert any(line.startswith("8,1.0,0.5,b,0.3,nan") for line in lines)  # b stays at 0.5
+    lines = (out / "curves.csv").read_text().splitlines()
+    assert lines[0].startswith("d,gamma,tau,method,checkpoint,seeds,model_evaluations,")
+    assert lines[1].startswith("8,1.0,0.5,a,0,3,400.0,100.0,100.0")
 
 
 def test_command_line_entry_point(results: Path, tmp_path: Path, capsys) -> None:
-    main([str(results), str(tmp_path / "out"), "--target", "0.3"])
+    main([str(results), str(tmp_path / "out"), "--gradient-weight", "1"])
     assert "curves.csv" in capsys.readouterr().out
+    lines = (tmp_path / "out" / "curves.csv").read_text().splitlines()
+    assert lines[1].startswith("8,1.0,0.5,a,0,3,200.0")  # 100 + 1 x 100

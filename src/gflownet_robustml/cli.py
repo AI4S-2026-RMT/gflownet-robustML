@@ -4,7 +4,7 @@ uv run gflownet-robustml                       # smoke experiment, single instan
 uv run gflownet-robustml -m                    # smoke sweep over gamma in {0, 1}
 uv run gflownet-robustml -m experiment=study   # the full proposed grid (108 jobs)
 uv run gflownet-robustml experiment=sequence_smoke  # part B: predictor sequence
-uv run gflownet-robustml experiment=grid       # profiles from the first study (experiment._target_)
+uv run gflownet-robustml experiment=robust_smoke    # part C: robust training
 uv run gflownet-robustml seed=3 problem.d=12   # override values
 uv run gflownet-robustml --cfg job             # print the resolved config
 """
@@ -31,9 +31,9 @@ CONFIG_PATH = str(Path(__file__).resolve().parents[2] / "configs")
 def run(cfg: DictConfig, output_dir: Path) -> None:
     """Run one configured job, writing its results into `output_dir`.
 
-    Two dispatch conventions coexist until the experiment layers are unified: profiles that set
-    a top-level `runner` (dotted path to `run_experiment(cfg, output_dir)`), and older profiles
-    with an `experiment._target_` node. Without either, only metadata is recorded.
+    Section 6.1 profiles set a top-level `runner` (dotted path to
+    `run_experiment(cfg, output_dir)`), the IMDB profiles an `experiment._target_` node. Without
+    either, only metadata is recorded.
     """
     path = write_metadata(cfg, output_dir)
     log.info("Wrote run metadata to %s", path)

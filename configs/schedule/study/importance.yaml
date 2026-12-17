@@ -1,9 +1,10 @@
-# Budget schedule for experiment profile 'study' (see experiments/fixed_classifier.py).
-# A checkpoint = setup/training prefix (updates) + one gradient estimate of num_samples per observation.
+# Six budgets, doubling from 32k to 1M model evaluations (loss + 3 x gradient, N = 64).
+# All on the estimate: 256 S.
 protocol: fresh
 checkpoints:
-  - {updates: 0, num_samples: 16}
-  - {updates: 0, num_samples: 64}
+  - {updates: 0, num_samples: 128}
   - {updates: 0, num_samples: 256}
+  - {updates: 0, num_samples: 512}
   - {updates: 0, num_samples: 1024}
+  - {updates: 0, num_samples: 2048}
   - {updates: 0, num_samples: 4096}

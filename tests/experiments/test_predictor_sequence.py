@@ -133,9 +133,9 @@ def test_arm_updates_at_uses_initial_updates_only_for_the_first_reuse_step() -> 
 
 def test_arm_from_config() -> None:
     cfg = compose_config("experiment=sequence_study")
-    arm = Arm.from_config(cfg.methods.gflownet_reuse.arm)
-    assert arm == Arm("reuse", updates=64, num_samples=32, initial_updates=1024)
-    assert Arm.from_config(cfg.methods.exact_independent_fresh.arm).requires_separable
+    arm = Arm.from_config(cfg.methods.gflownet_b65k_reuse.arm)
+    assert arm == Arm("reuse", updates=20, num_samples=128, initial_updates=320)
+    assert Arm.from_config(cfg.methods.exact_independent_b65k_fresh.arm).requires_separable
 
 
 # ---------------------------------------------------------------------- run_arm
@@ -312,3 +312,32 @@ def test_all_arms_follow_the_same_path(tmp_path: Path) -> None:
             m: [r[column] for r in rows if r["method"] == m] for m in {r["method"] for r in rows}
         }
         assert len({tuple(v) for v in per_method.values()}) == 1
+
+
+def test_study_arms_spend_the_stated_budget_and_reuse_trains_less() -> None:
+    cfg = compose_config("experiment=sequence_study")
+    n, d = 64, int(cfg.problem.d)
+    budgets = {"b16k": 2**14, "b65k": 2**16, "b262k": 2**18}
+    assert len(cfg.methods) == len(budgets) * (2 + 4 * 2)
+    for name, method in cfg.methods.items():
+        sampler_name, tag, mode = name.rsplit("_", 2)
+        arm = Arm.from_config(method.arm)
+        assert arm.mode == mode
+        u, s = arm.updates_at(0), arm.num_samples
+        # loss evaluations at the first predictor, from the cost table of the plan
+        if sampler_name == "exact_independent":
+            loss = n * (d + 1)
+        elif sampler_name == "importance":
+            loss = n * s
+        elif sampler_name.startswith("mcmc"):
+            loss = n * method.sampler.chains * (1 + u * method.sampler.steps_per_update) + n * s
+        else:
+            loss = n + method.sampler.batch_size * u
+            loss += n * s if method.sampler.reweight else 0
+        # 4%: at 16k the N * chains evaluation of the MCMC chain starts is 3% of the budget
+        tolerance = n * (d + 1) if sampler_name == "exact_independent" else 0.04 * budgets[tag]
+        assert loss + 3 * n * s == pytest.approx(budgets[tag], abs=tolerance), name
+        if mode == "reuse":
+            fresh = Arm.from_config(cfg.methods[f"{sampler_name}_{tag}_fresh"].arm)
+            assert (u, s) == (fresh.updates, fresh.num_samples)
+            assert arm.updates_at(1) == (0 if sampler_name.startswith("mcmc") else u // 16)

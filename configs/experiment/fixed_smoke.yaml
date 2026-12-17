@@ -1,9 +1,0 @@
-# @package _global_
-defaults:
-  - /sampler: importance
-  - /classifier: snapshot
-experiment:
-  _target_: gflownet_robustml.experiments.fixed.run_fixed
-  updates: [0, 2]
-  samples: [8, 64]
-name: fixed-smoke

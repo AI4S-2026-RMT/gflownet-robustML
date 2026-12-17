@@ -1,0 +1,12 @@
+# Eight budgets, doubling from 32k to 4M model evaluations (loss + 3 x gradient, N = 64).
+# About 88% on the estimate, the rest burn-in (tuned share).
+protocol: fresh
+checkpoints:
+  - {updates: 0, num_samples: 128}
+  - {updates: 1, num_samples: 224}
+  - {updates: 2, num_samples: 448}
+  - {updates: 4, num_samples: 896}
+  - {updates: 8, num_samples: 1792}
+  - {updates: 16, num_samples: 3584}
+  - {updates: 32, num_samples: 7168}
+  - {updates: 64, num_samples: 14336}

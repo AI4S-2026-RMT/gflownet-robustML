@@ -6,6 +6,10 @@ instance difficulty with sampler randomness. We report the **median** and the **
 
 Checkpoints are matched by index within a method; a checkpoint missing from some seed (e.g. a run
 that crashed) is dropped for all seeds so every plotted point has the same support.
+
+Cost: ``model_evaluations = loss_evaluations + w * gradient_evaluations`` with ``w = 3``, since a
+gradient evaluation is a forward plus a backward pass and a backward pass costs about two forward
+passes (Griewank & Walther 2008). Wall-clock seconds are kept as a second cost.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ from gflownet_robustml.analysis.load import Row
 
 Array = NDArray[np.float64]
 
-COSTS = ("loss_evaluations", "seconds")
+COSTS = ("model_evaluations", "seconds")
 ERRORS = ("error_averaged", "error_per_observation")
 
 
@@ -33,7 +37,10 @@ class Curve:
     tau: float
     method: str
     seeds: int
+    gradient_weight: float
+    model_evaluations: Array
     loss_evaluations: Array
+    gradient_evaluations: Array
     seconds: Array
     error: Array
     error_low: Array
@@ -45,10 +52,14 @@ class Curve:
         return getattr(self, name)
 
 
-def aggregate(rows: list[Row], error: str = "error_averaged") -> list[Curve]:
+def aggregate(
+    rows: list[Row], error: str = "error_averaged", gradient_weight: float = 3.0
+) -> list[Curve]:
     """One `Curve` per (d, gamma, tau, method), sorted by that key."""
     if error not in ERRORS:
         raise ValueError(f"error must be one of {ERRORS}, got {error!r}")
+    if gradient_weight < 0:
+        raise ValueError(f"gradient_weight must be >= 0, got {gradient_weight}")
     # key -> checkpoint -> seed -> row
     grouped: dict[tuple, dict[int, dict[float, Row]]] = defaultdict(lambda: defaultdict(dict))
     for row in rows:
@@ -69,6 +80,7 @@ def aggregate(rows: list[Row], error: str = "error_averaged") -> list[Curve]:
             )  # (checkpoints, seeds)
 
         errors = stack(error)
+        loss, gradients = stack("loss_evaluations"), stack("gradient_evaluations")
         curves.append(
             Curve(
                 d=key[0],
@@ -76,7 +88,10 @@ def aggregate(rows: list[Row], error: str = "error_averaged") -> list[Curve]:
                 tau=key[2],
                 method=key[3],
                 seeds=len(seeds),
-                loss_evaluations=np.median(stack("loss_evaluations"), axis=1),
+                gradient_weight=gradient_weight,
+                model_evaluations=np.median(loss + gradient_weight * gradients, axis=1),
+                loss_evaluations=np.median(loss, axis=1),
+                gradient_evaluations=np.median(gradients, axis=1),
                 seconds=np.median(stack("seconds"), axis=1),
                 error=np.median(errors, axis=1),
                 error_low=errors.min(axis=1),
@@ -84,13 +99,3 @@ def aggregate(rows: list[Row], error: str = "error_averaged") -> list[Curve]:
             )
         )
     return curves
-
-
-def cost_to_reach(curve: Curve, target: float, cost: str = "loss_evaluations") -> float:
-    """Cost of the first checkpoint whose median error is at most ``target`` (NaN if none).
-
-    Checkpoint granularity only, no interpolation: the answer is an upper bound on the true
-    crossing, and it is an oracle choice (we know the exact error), not a stopping rule.
-    """
-    hit = np.flatnonzero(curve.error <= target)
-    return float(curve.cost(cost)[hit[0]]) if hit.size else float("nan")

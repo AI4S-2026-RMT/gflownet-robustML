@@ -7,7 +7,12 @@ a move is accepted with probability ``min(1, exp(log_weight(new) - log_weight(ol
 unknown normalizing constant cancels. The mixture of symmetric kernels leaves the target
 distribution invariant.
 
-* Chains start uniformly at random (no cost) and keep their state for the sampler's lifetime.
+* Chain starts (``init``, no cost): ``"random"`` draws every chain uniformly at random;
+  ``"clean"`` starts every chain at its observation's clean input; ``"mixed"`` starts half the
+  chains of each observation at the clean input and half at random. The start does not change
+  the stationary distribution, only burn-in. Defaults to ``"mixed"``, which is a good compromise
+  between ``"random"`` and ``"clean"``.
+* Chains keep their state for the sampler's lifetime.
   Calling ``update`` with a new predictor re-evaluates the weights of the current states
   (``N * chains`` loss evaluations) and continues from where the chains are: this is the reuse
   across predictor updates. A fresh start is simply a new sampler.
@@ -22,6 +27,8 @@ Only valid for binary +-1 choices.
 """
 
 from __future__ import annotations
+
+from typing import Literal
 
 import numpy as np
 
@@ -38,10 +45,15 @@ class MetropolisSampler(Sampler):
         steps_per_update: int = 16,
         joint_probability: float = 0.0,
         joint_size: int = 3,
+        init: Literal["random", "clean", "mixed"] = "mixed",
     ) -> None:
         d = problem.num_choices
         if chains < 1 or steps_per_update < 0:
             raise ValueError("need chains >= 1 and steps_per_update >= 0")
+        if init not in ("random", "clean", "mixed"):
+            raise ValueError(f"init must be 'random', 'clean' or 'mixed', got {init!r}")
+        if init == "mixed" and chains < 2:
+            raise ValueError("init='mixed' needs at least 2 chains")
         if not 0.0 <= joint_probability <= 1.0:
             raise ValueError("joint_probability must lie in [0, 1]")
         if not 1 <= joint_size <= d:
@@ -51,9 +63,15 @@ class MetropolisSampler(Sampler):
         self.steps_per_update = steps_per_update
         self.joint_probability = joint_probability
         self.joint_size = joint_size
+        self.init = init
         n = problem.num_observations
         self._x: IntArray = rng.choice(np.array([-1, 1], dtype=np.int8), size=(n * chains, d))
         self._obs = np.repeat(np.arange(n), chains)
+        if init != "random":
+            n_clean = chains if init == "clean" else chains // 2
+            from_clean = np.tile(np.arange(chains) < n_clean, n)
+            clean = np.asarray(problem.clean_inputs, dtype=np.int8)
+            self._x[from_clean] = clean[self._obs[from_clean]]
         self._theta: Array | None = None
         self._log_weight: Array | None = None  # at the current states and theta
         self._proposed = 0

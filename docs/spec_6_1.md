@@ -152,4 +152,4 @@ enumeration and the separable reference), `metrics/` (errors and cost), `sampler
 and `experiments/` (fixed-predictor, sequence, robust-training and analysis runners), configured
 by the hydra groups in `configs/`. The IMDB experiments live in `imdb/` and reuse the same
 interfaces through categorical problems and samplers. See
-[the experimental protocol](experiments_6_1.md) for concrete budgets, commands and limitations.
+the profiles in `configs/experiment/` for concrete budgets and the README for commands.

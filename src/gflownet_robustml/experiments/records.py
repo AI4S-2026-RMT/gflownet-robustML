@@ -62,6 +62,28 @@ class StepRecord:
     training_loss: float = NAN
 
 
+@dataclass(frozen=True)
+class TrainingRecord:
+    """One checkpoint of robust training (part C): the predictor after ``step`` updates.
+
+    Costs are what it took to reach that predictor; the errors are of the gradient estimate
+    computed *at* it. Objectives and losses are exact, on the train or test observations.
+    """
+
+    method: str
+    step: int
+    loss_evaluations: int
+    gradient_evaluations: int
+    seconds: float
+    error_per_observation: float
+    error_averaged: float
+    train_objective: float
+    test_objective: float
+    clean_test_loss: float
+    adversarial_expected_test_loss: float
+    projected_gradient_norm: float
+
+
 def write_records(
     path: Path,
     context: Mapping[str, Any],
