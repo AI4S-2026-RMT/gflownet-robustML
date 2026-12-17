@@ -1,0 +1,100 @@
+\subsection{Binary Classification}
+Each example has $d$ binary measurements $x\in\{-1,1\}^d$ and outcomes
+$y\in\{-1,1\}^d$ with $\Pr(y_j\mid x)=\sigma\bigl(y_ju_j(x)\bigr)$, where
+$\sigma$ is the logistic function and
+$u_j(x)=x_j+\frac{\gamma}{2}\sum_{k}A_{jk}x_k$ mixes measurement $j$ with its
+four neighbours in a random signed graph $A$; $\gamma\ge0$ sets the interaction
+strength. The predictor has one weight per outcome,
+$\sigma\bigl(y_j\theta_ju_j(x)\bigr)$ with $\theta\in[-2,2]^d$, and the loss $f$
+is the cross-entropy averaged over the $d$ outcomes.
+
+Only measurements can be perturbed, at a cost equal to the fraction changed.
+Each observation $(\hat x,\hat y)$ therefore has $2^d$ perturbations, with target
+\begin{equation*}
+P^\star(x\mid\hat x,\hat y)\propto
+\exp\Bigl(\frac{d\,f(\theta,(x,\hat y))-\lambda\,h(x,\hat x)}{\tau}\Bigr),
+\end{equation*}
+where $h$ counts the changed measurements and $\tau=d\lambda\varepsilon$. A
+smaller $\tau$ concentrates the target on the most adversarial perturbations.
+
+We use $N=64$ training and 512 test observations, $\lambda=1$,
+$\tau\in\{0.1,0.5,1\}$, $\gamma\in\{0,0.5,1,2\}$, and ten seeds for the accuracy
+study (three elsewhere), each with a new graph and data. Exact reference
+gradients, used only for evaluation, come from enumeration for $d\in\{8,12,16\}$
+and, at $\gamma=0$, where the target factorizes over measurements (which also
+gives an exact sampler), for $d\in\{32,64\}$.
+
+\subsubsection{Accuracy per Unit of Compute}
+
+We fix one predictor, $\theta\sim\mathcal U[-1.5,1.5]^d$, and measure the relative
+error of the averaged gradient as a function of the model evaluations spent,
+including burn-in or training, from 32k to 1M. Table~\ref{tab:error} gives the
+error at 1M.
+
+\begin{table}[t]
+\centering
+\caption{Median relative gradient error at 1M model evaluations, over all
+$\gamma$, $\tau$ and seeds. $^\dagger$Only for $\gamma=0$.}
+\label{tab:error}
+\begin{tabular}{lrrr}
+\toprule
+Method & $d=8$ & $d=12$ & $d=16$ \\
+\midrule
+Exact coordinatewise$^\dagger$ & 0.14\% & 0.11\% & 0.13\% \\
+Importance sampling & 0.68\% & 1.9\% & 4.6\% \\
+MCMC, single bit & 0.63\% & 0.68\% & 0.83\% \\
+MCMC, joint & 0.56\% & 0.67\% & 0.82\% \\
+GFlowNet & 0.7\% & 1\% & 1.4\% \\
+GFlowNet, reweighted & \textbf{0.17\%} & \textbf{0.21\%} & \textbf{0.27\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The reweighted GFlowNet, which uses the learned policy as an importance sampling 
+proposal, is the best approximate method in 33 of the 36 settings; the plain
+GFlowNet's policy bias does not average out. Importance sampling degrades with
+$d$: at $\gamma=0$ and $d=64$ its error is 12\%, against 0.30\% for the
+reweighted GFlowNet. These gains are in model evaluations, not time: the
+GFlowNets run roughly 45 to 55 times longer than MCMC.
+
+\subsubsection{Reuse Along Predictor Updates}
+
+We move the predictor along 10 normalized gradient steps of length
+$s\in\{0.05,0.25,1\}$ and compare restarting each sampler at every step with
+reusing it: MCMC keeps its chains and skips burn-in, and a GFlowNet keeps its
+weights and trains $1/16$ as long. Table~\ref{tab:reuse} shows the effect.
+
+\begin{table}[t]
+\centering
+\caption{Reuse relative to restarting, at a restart budget of 65k model
+evaluations per step. Values below 1 favour reuse. Medians over
+$d\in\{8,12\}$, $\gamma\in\{0,1\}$, $\tau\in\{0.1,0.5\}$.}
+\label{tab:reuse} \small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrr}
+\toprule
+ & & \multicolumn{3}{c}{Error ratio} \\
+\cmidrule(l){3-5}
+Method & Cost ratio & $s=0.05$ & $s=0.25$ & $s=1$ \\
+\midrule
+MCMC, joint & 0.89 & 0.40 & 0.86 & 3.5 \\
+GFlowNet & 0.47 & 0.65 & 1.35 & 4.3 \\
+GFlowNet, reweighted & 0.57 & 0.75 & 0.91 & 2.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+GFlowNets save the most compute, about half, and at $s=0.05$ are also more
+accurate than after restarting. MCMC saves little but gains the most accuracy at
+small steps. At $s=1$ reuse is worse for all three, as the old chains and policy
+are too far from the new target.
+
+\subsubsection{Robust Training}
+
+Finally, we train the predictor at $d=12$, $\gamma\in\{1,2\}$,
+$\tau\in\{0.1,0.5\}$ with 50 projected gradient steps on each sampler's gradient
+estimates, and report the share of the test-objective gap between clean training
+(ERM) and exact-gradient training that remains open (Table~\ref{tab:robust},
+Appendix~\ref{app:binary}). At 1M evaluations every method is within 0.14\% of
+exact training, so more accurate sampling stops improving the predictor. At 55k,
+joint MCMC leaves 0.08\% while the GFlowNets leave 18--25\%, since they must
+first learn the target.

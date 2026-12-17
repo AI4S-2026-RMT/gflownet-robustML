@@ -1,0 +1,28 @@
+\subsection{Baseline Samplers}
+
+\emph{Self-normalized importance sampling} (IS) draws perturbations independently from a proposal distribution $q$, weights them by $R_\theta/q$ and normalizes the weights per observation, so that $\mathcal Z_\theta$ cancels. We consider independent bit flips on the binary task, uniform sampling on IMDb, and the \emph{transport prior} $q\propto\nu e^{-c/\varepsilon}$ on IMDb and TFBind. The latter removes the loss term from the adversarial distribution, yielding weights proportional to $e^{f/(\lambda\varepsilon)}$. \emph{Metropolis MCMC} samples perturbations through Markov chains, which can retain their states across predictor updates. In the non-interacting setting of the binary task, \emph{exact coordinatewise sampling} draws each bit from its exact marginal. \emph{Enumeration} provides exact reference gradients. Detailed sampler configurations are given in Appendix~\ref{app:metrics}.
+
+\subsection{GFlowNet Sampler}
+
+The GFlowNet builds a perturbation of $\hat z$ one position at a time, in a fixed order $j=1,\dots,d$. At position $j$, an MLP parameterized by $\omega$ takes features of $\hat z$ and the earlier choices $a_{<j}$ as input and outputs one logit per available action $a_j$. A masked softmax defines the forward policy $\pi_\omega(a_j\mid\hat z,a_{<j})$, which assigns probabilities to valid actions. Since each perturbation corresponds to a unique action sequence, its sampling probability is given exactly by
+\begin{equation}
+P_\omega(z\mid\hat z)=\prod_{j=1}^{d}\pi_\omega(a_j\mid\hat z,a_{<j}).
+\label{eq:policy}
+\end{equation}
+One network serves all observations. It is trained with trajectory balance \citep{malkin2022trajectory}, minimizing
+$\big(b_\omega(\hat z)+\log P_\omega(z\mid\hat z)-\log R_\theta(z\mid\hat z)\big)^2$,
+where $b_\omega$ learns the log-normalizing constant $\log\mathcal Z_\theta$. This encourages $P_\omega$ to match $P^\star$. The sampler does not take $\theta$ as input: after a predictor update, a \emph{reused} sampler retains its parameters and continues training, whereas a \emph{fresh} sampler restarts.
+
+The \emph{equal-weight} estimator (EW) averages $\nabla_\theta f$ over perturbations drawn from $P_\omega$. It converges to $\mathbb E_{P_\omega}[\nabla_\theta f]$, which generally differs from $G_i$. Exploiting the exact probabilities in \eqref{eq:policy}, we instead use $P_\omega$ as an importance proposal:
+\begin{equation}
+\widehat G_i=\frac{\sum_s w_s\nabla_\theta f(\theta,z_s)}{\sum_s w_s},\qquad
+w_s=\frac{R_\theta(z_s\mid\hat z_i)}{P_\omega(z_s\mid\hat z_i)}.
+\label{eq:rw}
+\end{equation}
+This \emph{reweighted} estimator (RW) is consistent for a fixed sampler and predictor, provided $P_\omega$ covers the support of $P^\star$ (Appendix~\ref{app:consistency}). This condition is ensured by masking only invalid actions. Reweighting costs one additional loss evaluation per draw under our computational accounting.
+
+\subsection{Cost and Error Measures}
+
+On the binary task, we count cost in \emph{model evaluations}: one per loss evaluation and three per gradient evaluation, accounting for forward and backward passes \citep{griewank2008evaluating,kaplan2020scaling}. On IMDb and TFBind, where features are cached, budgets are expressed in loss evaluations. These budgets include evaluations used for sampler training and burn-in, but exclude the samplers' own computations, which are captured separately through wall-clock measurements.
+
+We measure gradient estimation accuracy using the relative error $\|\widehat G-G\|_2/\|G\|_2$, where $G$ and $\widehat G$ are the exact and estimated gradients averaged over observations. Additional evaluation metrics are defined in Appendix~\ref{app:metrics}.

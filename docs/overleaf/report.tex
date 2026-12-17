@@ -1,56 +1,405 @@
-\documentclass[10pt,conference,compsocconf]{IEEEtran}
+\documentclass{article}
 
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{microtype}
 \usepackage{hyperref}
+\usepackage{placeins}
+\usepackage[preprint]{style/icml2026}
+
+% The style sets subsubsection titles in small caps; bold is easier to read.
+\makeatletter
+\def\subsubsection{\@startsection{subsubsection}{3}{\z@}{-0.02in}{0.01in}%
+  {\normalsize\bfseries\raggedright}}
+\makeatother
+
+% Tighter margins. Applied at \begin{document}, after the style's layout check.
+\AtBeginDocument{%
+  \addtolength{\textheight}{0.65in}% régit marge du bas
+  \addtolength{\topmargin}{-0.35in}% marge du haut
+  
+  \addtolength{\textwidth}{0.35in}%
+  \addtolength{\oddsidemargin}{-0.1in}%
+  \addtolength{\evensidemargin}{-0.1in}%
+  \addtolength\columnsep{0.00in}
+  
+  % \setlength{\columnwidth}{3.425in}%
+  % \setlength{\hsize}{\textwidth}%
+  % \setlength{\linewidth}{\textwidth}%
+  % \setlength{\headwidth}{\textwidth}
+}
+% Smaller title block.
+\makeatletter
+\def\toptitlebar{\hrule height1pt \vskip .25in}
+\def\bottomtitlebar{\vskip .25in \hrule height1pt \vskip .2in}
+\makeatother
+
+\icmltitlerunning{GFlowNets for Robust Learning}
 
 \begin{document}
-\title{Learning Discrete Adversarial Distributions with GFlowNets for Robust Learning}
-\author{}
-\maketitle
+
+\twocolumn[
+  \vspace*{-0.3in}
+  \icmltitle{Learning Discrete Adversarial Distributions with GFlowNets for Robust Learning}
+  \begin{icmlauthorlist}
+    \icmlauthor{Roberto Goelzer}{}
+    \icmlauthor{Matteo Pinto}{}
+    \icmlauthor{Thomas Kemper}{}
+  \end{icmlauthorlist}
+  %\icmlaffiliation{epfl}{EPFL}
+  %\icmlcorrespondingauthor{Roberto Goelzer}{roberto.goelzer@epfl.ch}
+  \vskip 0.15in
+]
+%\printAffiliationsAndNotice\string{}
 
 \begin{abstract}
+\textbf{Entropy-regularized Wasserstein distributionally robust optimization (DRO) requires expectations over discrete adversarial distributions whose support can grow exponentially and which change with every predictor update. We study generative flow networks (GFlowNets) as learned samplers shared across observations and reused across updates. Since the learned distribution may differ from the adversarial distribution, we exploit its exact sampling probabilities to obtain a consistent importance-weighted estimator of the robust objective's gradient. On three testbeds, reweighting substantially reduces gradient error, particularly when the sampler has sufficient training budget or the adversarial distribution evolves smoothly. Once gradient estimates are sufficiently accurate, further improvements have little effect on the final robust predictor. The substantial sampler-training overhead limits the practical benefits of learned proposals.} 
+
+
 \end{abstract}
 
 \section{Introduction}
 
+Small input changes can alter a sentiment classifier's prediction or a DNA-binding predictor's output \citep{ivgi2021achieving,yan2021systematic}. 
+Distributionally robust optimization (DRO) trains against adversarial distributions over such perturbations \citep{sinha2018certifying, esfahani2018data}.
+In entropy-regularized Wasserstein DRO \citep{wang2023sinkhorn}, each observation has an optimal adversarial Gibbs distribution. Its normalizing constant requires summing over a potentially exponential perturbation set, and its probabilities change with every predictor update. 
+
+For large sets, importance sampling (IS) estimates expectations using draws from a proposal distribution. Accuracy depends on how well the proposal covers the adversarial distribution \citep{agapiou2017importance}. Markov chain Monte Carlo (MCMC) can struggle to explore separated modes with local moves \citep{zanella2020informed, grathwohl2021oops}. Existing sampling-based approaches to this DRO objective focus on continuous perturbations \citep{wang2025iterative, xu2025gradient}. Generative flow networks (GFlowNets) learn to sample objects with probabilities proportional to a given non-negative reward \citep{bengio2021flow, bengio2023found}. We study whether sharing one GFlowNet across observations and reusing it across predictor updates reduces the number of model evaluations needed for accurate gradient estimation. 
+
+The robust objective's gradient is obtained by averaging per-observation expectations of the loss gradient under the corresponding optimal adversarial distributions. Directly averaging loss gradients at GFlowNet draws is generally biased when the learned distribution differs from it. We use the learned distribution as an IS proposal, exploiting its exact sampling probabilities to obtain a consistent estimator. We compare both estimators with predefined-proposal IS and MCMC on a synthetic binary task, IMDb sentiment classification and DNA binding (TFBind), and examine whether improved gradient accuracy translates into better robust predictors. 
+
+
+
 \section{Problem Formulation}
-\subsection{Entropy-Regularized Wasserstein DRO with Discrete Changes}
-\subsection{From Robust Learning to Sampling}
+\label{sec:problem}
+
+Let $\hat z_1,\dots,\hat z_N$ be the observations with empirical distribution $\widehat{\mathbb P}$. Each $\hat z$ has a finite set $\Xi(\hat z)$ of allowed perturbations
+(bit flips, base changes, word substitutions), a transport cost $c(\hat z,z)$ and a reference
+distribution $\nu$ over possible perturbations, uniform in all our experiments. For predictor parameters $\theta$, loss $f(\theta, z)$, transport penalty $\lambda > 0$ and entropy regularization $\varepsilon > 0$, robust training minimizes \citep{wang2023sinkhorn} : 
+\begin{equation}
+F_\varepsilon(\theta)=\max_{\mathbb P}\big\{\mathbb E_{\mathbb P}[f(\theta,Z)]
+-\lambda\,\mathsf S_\varepsilon(\mathbb P,\widehat{\mathbb P})\big\},
+\end{equation}
+where the entropy-regularized transport cost is
+\[
+\mathsf S_\varepsilon=\min_\pi\{\mathbb E_\pi[c(\hat Z,Z)]+\varepsilon\mathrm{KL}(\pi\Vert\widehat{\mathbb P}\otimes\nu)\}.
+\]
+Here $\pi$ couples $\widehat{\mathbb P}$ and $\mathbb P$, restricting each observation to its allowed perturbations. The resulting optimal adversarial distribution is $P^\star(z\mid\hat z,\theta)=R_\theta(z\mid\hat z)/\mathcal Z_\theta(\hat z)$, where the unnormalized Gibbs weight is 
+\begin{equation}
+R_\theta(z\mid\hat z)=\nu(z)\exp\big((f(\theta,z)-\lambda c(\hat z,z))/(\lambda\varepsilon)\big).
+\label{eq:target}
+\end{equation}
+and $\mathcal Z_\theta(\hat z)=\sum_{z\in\Xi(\hat z)}R_\theta(z\mid\hat z)$. This favours high-loss, low-cost perturbations at temperature $\lambda\varepsilon$. For differentiable $f$,
+\begin{align}
+F_\varepsilon(\theta)&=\frac{\lambda\varepsilon}{N}\sum_i\log\mathcal Z_\theta(\hat z_i),\label{eq:robust-objective}\\
+G:=\nabla_\theta F_\varepsilon(\theta)&=\frac1N\sum_i G_i,\\
+G_i&=\mathbb E_{P^\star(\cdot\mid\hat z_i,\theta)}[\nabla_\theta f(\theta,Z)].
+\label{eq:gradient}
+\end{align}
+Computing each Gibbs weight requires a loss evaluation; enumerating all weights is costly. Training therefore requires a sequence of sampling problems, one per observation and predictor update. 
 
 \section{Models and Methods}
-\subsection{Baseline Samplers}
-\subsection{GFlowNet Sampler}
-\subsection{Cost and Error Measures}
+\input{sections/models}
 
-\section{Results}
-\subsection{Binary Measurements}
-\subsubsection{Setup}
-\subsubsection{Accuracy per Unit of Compute}
-\subsubsection{Reuse Along Predictor Updates}
-\subsubsection{Robust Training}
-\subsection{IMDB Word Substitutions}
-\subsubsection{Setup}
-\subsubsection{Results}
-\subsection{TFBind}
-\subsubsection{Setup}
-\subsubsection{Results}
+\section{Numerical Results}
+\input{sections/binary-measurements}
+\input{sections/imdb}
+\input{sections/tfbind}
+% \subsection{Binary Measurements}
+% \subsubsection{Setup}
+% \subsubsection{Accuracy per Unit of Compute}
+% \subsubsection{Reuse Along Predictor Updates}
+% \subsubsection{Robust Training}
+% \subsection{IMDB Word Substitutions}
+% \subsubsection{Setup}
+% \subsubsection{Results}
+% \subsection{TFBind}
+% \subsubsection{Setup}
+% \subsubsection{Results}
 
-\section{Discussion}
+\section{Discussion and Conclusion}
+\textbf{Reweighting and amortization.} Across tasks, reweighting substantially reduces the bias-related errors of the equal-weight estimator; finite-sample errors remain dependent on proposal quality. Learned proposals are most competitive with sufficient training budgets or when reused along smoothly changing adversarial distributions. Sharing can improve adaptation compared with independent samplers, but conventional IS remains competitive or superior on rapidly changing distributions and TFBind trajectories. In the small-budget regime, the cost of training a sampler is particularly limiting. On the binary task, joint MCMC is a strong baseline: it is the most economical sampler at small training budgets, while importance sampling degrades with the dimension ($12\%$ error against $0.30\%$ for the reweighted GFlowNet at $d=64$).
 
-\section{Summary}
+\textbf{Gradient accuracy versus robust training.} More accurate gradients do not consistently yield a better robust predictor once all methods reach sufficient accuracy. TFBind suggests that error in the gradient averaged across observations is a more useful indicator of downstream robust loss than individual gradient errors. These findings motivate evaluating learned proposals on both gradient accuracy and final training outcomes.
 
+\textbf{Limitations.} Our testbeds are enumerable by design. At the fixed TFBind predictors exact enumeration needs only 2,382 and 3,867 distinct loss evaluations versus 68,160 for sampling; on IMDb enumeration costs about twice the per-checkpoint sampling budget. GFlowNet training adds substantial overhead (6--70 times the runtime of conventional samplers in our experiments). Learned proposals may therefore be most promising where loss evaluations are expensive and enumeration is impractical, a regime not established by these experiments. The IMDb cohorts are not representative, and reductions in the robust objective need not improve worst-case accuracy. Overall, learned proposals can improve gradient accuracy per model evaluation, but the benefits are conditional and do not necessarily translate into faster or better robust training.
+
+
+
+
+\clearpage
+
+
+\bibliographystyle{style/icml2026}
+\bibliography{ref}
+\clearpage
 \section*{Ethical Risks}
 
-% Uncomment at the first \cite: an empty bibliography does not compile.
-% \bibliographystyle{IEEEtran}
-% \bibliography{ref}
+Our samplers search for the perturbations that most increase a model's loss, so
+the same procedure can serve as an attack, for instance to find synonym
+substitutions that evade a text filter or sequence edits that mislead a binding
+predictor. We judge this risk small: such attacks are well documented and
+cheaper methods exist, and our experiments use a public checkpoint with a
+published synonym list, a synthetic task and public transcription-factor binding
+data, which concern protein--DNA affinity, not pathogenicity or function.
 
-\appendices
+A larger risk is a false sense of security. Robustness holds only for the
+perturbation set and cost used in training, and our sets (word synonyms, a few
+base changes) are narrower than real-world attacks. On IMDb, robust training did
+not significantly improve worst-case accuracy and lowered clean accuracy, and our
+cohorts are enriched in vulnerable reviews, so they say nothing about typical
+reviews. On TFBind, exact robust training changed balanced accuracy by under one
+point, so practical benefits may be modest. A lower robust objective is
+therefore no safety guarantee, and robust predictors still need independent
+testing before deployment. Finally, GFlowNet training costs 6--70 times the
+runtime of conventional samplers, with a corresponding energy cost, so we
+recommend it only where loss evaluations dominate.
+
+\appendix
+\onecolumn
+
+\section{Consistency of the Reweighted Estimator}
+\label{app:consistency}
+
+For fixed predictor parameters $\theta$ and sampler parameters $\omega$, let $z_1,\dots,z_S$ be independent draws from $P_\omega(\cdot\mid\hat z_i)$, assuming that $P_\omega$ assigns positive probability to every perturbation in the support of $P^\star$. By the strong law of large numbers,
+\[
+\frac{1}{S}\sum_{s=1}^S w_s\nabla_\theta f(\theta,z_s)
+\xrightarrow{\mathrm{a.s.}}
+\mathcal Z_\theta(\hat z_i)G_i,
+\]
+and
+\[
+\frac{1}{S}\sum_{s=1}^S w_s
+\xrightarrow{\mathrm{a.s.}}
+\mathcal Z_\theta(\hat z_i).
+\]
+Since $\mathcal Z_\theta(\hat z_i)>0$, taking the ratio yields
+\[
+\widehat G_i\xrightarrow{\mathrm{a.s.}}G_i.
+\]
+Thus, the reweighted estimator is consistent, although it is generally biased for a finite number of samples.
+
+\section{Extended experimental protocols and results}
+\label{app:experiments}
+
+\subsection{Binary Classification}
+\label{app:binary}
+
+\paragraph{Robust training.}
+Table~\ref{tab:robust} gives the full comparison. The reweighted GFlowNet trails
+the plain one at 260k, possibly because its costlier estimates leave fewer
+training updates.
+
+\begin{table}[!htb]
+\centering
+\caption{Binary task, robust training: gap left open (\%, lower is better) by
+total model evaluations. Medians over the four settings. $^\dagger$Cheapest MCMC
+run uses 3 chains instead of 8 to fit the budget.}
+\label{tab:robust}
+\begin{tabular}{lrrr}
+\toprule
+Method & 55k & 260k & 1M \\
+\midrule
+Importance sampling & 1.9 & 0.40 & 0.14 \\
+MCMC, joint$^\dagger$ & 0.08 & $<0.01$ & $<0.01$ \\
+GFlowNet & 25 & 0.25 & 0.01 \\
+GFlowNet, reweighted & 18 & 1.7 & $<0.01$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reuse.}
+With four times the restart budget, the accuracy gain from reuse at $s=0.05$
+almost disappears.
+
+\subsection{IMDb Word Substitutions}
+
+\subsubsection{Setup}
+
+\paragraph{Data and perturbations.}
+We use IMDb reviews \citep{maas2011imdb} and a fine-tuned BERT-base checkpoint, freezing the encoder and training only its 769-parameter logistic head. Using the context-filtered synonyms of \citet{ivgi2021achieving}, we randomly select ten replaceable word positions per review, retain up to three alternatives per position and allow at most four substitutions. The transport cost is the number of substitutions, with $\lambda=0.25$,  $\varepsilon=0.5$ and a uniform reference measure. Each perturbation set contains 516 to 6{,}160 variants, so we cache encoder features and compute exact reference gradients. In a random sample, two reviews carried 98\% of the squared gradient norm, so we build two disjoint cohorts of 192 reviews (40--200 and 201--320 words) enriched in reviews with high loss under single-word substitutions. Neither cohort is representative of IMDb (Appendix~\ref{app:tuning}).
+
+\paragraph{Protocol.} 
+We compare uniform IS, transport-prior IS, Metropolis and a GFlowNet shared across reviews, with equal weights or reweighted, along the same 30 heads, generated by exact robust gradient descent. Learning rates 0.002 and 0.01 give smooth paths, where the head moves by about 1\% per update, and 0.1 and 0.3 oscillating ones. Reused samplers continue from the previous head, fresh ones restart with the same per-head budget, and per-review GFlowNets, with the same total number of training trajectories, test sharing. Every method uses about 3.7M loss evaluations per path. We report the relative error of the averaged gradient, median over five seeds. 
+
+\subsubsection{Results}
+
+
+\paragraph{Gradient accuracy and reuse.}
+At the first head, uniform IS is 3.7 times lower in error than the shared GFlowNet (Table~\ref{tab:imdb-paths-full}). Along smooth paths, the reused, reweighted GFlowNet catches up: over the second half of these paths its error is 1.6--3 times smaller than that of uniform IS (Fig.~\ref{fig:imdb-paths}), and at learning rate 0.01 on the first cohort it is the most accurate method over the whole path. Restarting it at every head raises its path error by 10--60\%. Reuse is not enough on the slowest path of the first cohort, where IS leads over the first half and hence over the whole path, nor on oscillating paths, where uniform IS is five to seven times more accurate. 
+
+\paragraph{Sharing and reweighting.}
+Per-review GFlowNets are the most accurate at learning rate 0.002, but the fast early updates at 0.01 throw them off, with per-head errors up to 10\% and 28\% on the two cohorts against at most 2.4\% for the shared network. Sharing thus helps when the target moves fast. Without reweighting, the GFlowNet's path errors are 5--25\%, although the total variation distance between its learned distribution and the adversarial distribution is 0.14--0.23: the gradient depends on rare high-loss variants, where probability discrepancies can bias the gradient estimate. 
+
+\paragraph{Robust training.}
+Each method trains its own head for 30 steps at learning rate 0.01 on one half of the first cohort and is evaluated exactly on the other half, then the halves are swapped. Every consistent method ends within $4\times10^{-4}$ of exact-gradient training on the held-out robust objective, about two orders of magnitude below the gain of robust training over ERM (Table~\ref{tab:imdb-training}), while the equal-weight GFlowNet leaves 28\% of that gain unrealized. Dividing every budget by 10 or 100 widens these gaps to about $10^{-3}$ and $10^{-2}$, with no stable ranking among consistent methods. Robust training does not significantly improve worst-case accuracy over ERM. GFlowNet training also dominates wall-clock time (69\,s per path, against 11\,s for uniform IS and 8\,s for
+Metropolis), so its gains per loss evaluation pay off only when loss evaluations are expensive. 
+
+\section{Evaluation measures and sampler details}
+\label{app:metrics}
+For the binary task and IMDb we report relative averaged-gradient error. On TFBind we also use the relative per-example error
+\[
+\left(\frac{\sum_i\|\widehat G_i-G_i\|_2^2}{\sum_i\|G_i\|_2^2}\right)^{1/2}
+\]
+and absolute averaged-gradient error $\|\widehat G-G\|_2$. The latter accounts for cancellation of individual gradient errors. Worst-case accuracy is accuracy across the allowed perturbations in the sense that an observation is counted as correct only when all allowed variants are classified correctly. Balanced accuracy is mean class recall. On the binary task the remaining fraction of the test robust-objective gap is measured relative to ERM and exact-gradient training; 0\% corresponds to matching exact training.
+
+The GFlowNet MLP has two hidden layers of 128 units on the binary task and one of 64 on IMDb and TFBind. Trajectory-balance training uses 10\% uniform exploration; estimator draws are made without exploration. Masking rules enforce the edit budget on IMDb and preserve the possibility of a valid same-class completion on TFBind. Binary IS uses independent bit flips with probability 0.2. IMDb uses uniform and transport-prior proposals; TFBind uses the transport prior. For the latter proposal the weights are proportional to $e^{f/(\lambda\varepsilon)}$. Metropolis uses eight chains per observation on the binary task and IMDb, single-position moves (with 20\% joint two-bit moves in the joint binary variant), and two independence chains from the transport prior on TFBind. The binary factorized case permits exact-distribution draws, which still have finite-sample Monte Carlo error.
+
 \section{Tuning and Hyperparameters}
+\label{app:tuning}
+
+\paragraph{IMDb.}
+For each label, we retain the 64 reviews with the highest loss
+under a single substitution and 32 randomly selected others.
+Of the 1{,}308 eligible reviews in the first cohort's pool,
+60 admit a single substitution that leads to misclassification,
+including 12 that were correctly classified before substitution.
+All 60 are retained. The shared GFlowNet has one
+hidden layer of 64 units and trains for 3{,}000 updates of 64 trajectories at the first head and
+300 at each later one; the reweighted estimator uses 512 draws per review. Since only the head is
+trained, a draw's gradient reuses the features of its forward pass, so the equal-weight GFlowNet
+also uses 3.7M loss evaluations per path. Enumeration costs 241k per head on the first cohort.
+
 \section{Additional Figures}
+\label{app:figures}
+
+\begin{figure*}[!htb]
+\centering
+\includegraphics[width=\textwidth]{figures/imdb_paths.pdf}
+\caption{IMDb: relative error of the averaged gradient at each head of the four smooth paths
+(median over five seeds; shaded: range over seeds for uniform IS and the reused, reweighted
+GFlowNet). Every method uses about 3.7M loss evaluations per path.}
+\label{fig:imdb-paths}
+\end{figure*}
+
+\FloatBarrier
+\section{Additional Tables}
+\label{app:tables}
+
+\begin{table*}[!htb]
+\caption{IMDb: relative error (\%) of the averaged gradient on all paths; per seed the mean over
+the 30 heads of a path, then the median over five seeds. ``First'': first head alone. Learning
+rates 0.002 and 0.01 give smooth paths, 0.1 and 0.3 oscillating ones. Best per column in bold.}
+\label{tab:imdb-paths-full}
+\centering\footnotesize
+\begin{tabular}{lrrrrrrrr}
+\toprule
+& \multicolumn{5}{c}{Cohort 1} & \multicolumn{3}{c}{Cohort 2} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-9}
+Method & first & 0.002 & 0.01 & 0.1 & 0.3 & first & 0.002 & 0.01 \\
+\midrule
+Uniform IS                     & \textbf{0.66} & 0.68 & 3.01 & \textbf{0.68} & \textbf{1.01} & 0.29 & 0.50 & 2.61 \\
+Prior IS                       & 2.24 & 1.33 & 1.84 & 2.30 & 2.92 & 0.78 & 0.44 & \textbf{1.01} \\
+Metropolis, fresh              & 4.10 & 2.16 & 4.42 & 3.59 & 5.22 & 1.13 & 0.96 & 3.18 \\
+Metropolis, reused             & 4.10 & 1.04 & 3.67 & 3.47 & 4.83 & 1.13 & 0.63 & 3.39 \\
+GFlowNet, equal weights        & 13.75 & 7.12 & 24.74 & 15.81 & 17.32 & 9.75 & 5.52 & 19.66 \\
+GFlowNet, reweighted, fresh    & 2.42 & 1.68 & 1.86 & 3.90 & 6.69 & 0.40 & 0.47 & 1.20 \\
+GFlowNet, reweighted, reused   & 2.42 & 1.03 & \textbf{1.33} & 3.44 & 6.82 & 0.40 & 0.29 & 1.08 \\
+Per-review GFlowNets           & 1.27 & \textbf{0.58} & 2.95 & 5.32 & 5.47 & \textbf{0.08} & \textbf{0.22} & 6.03 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!htb]
+\caption{IMDb training: held-out robust objective minus that of exact-gradient training
+($\times10^{-3}$); per review the mean over five seeds, then the mean over reviews. ``Folds'':
+linear head on the held-out fold, about 1.85M loss evaluations per fold; ``cohort 2'': the same
+heads on the second cohort; ``2-layer'': head with eight tanh units; $\div10$, $\div100$: every
+budget divided. Worst-case accuracy on held-out reviews is 60.9\% after exact-gradient training
+and 58.9\% after ERM (paired 95\% bootstrap interval of the difference includes zero).}
+\label{tab:imdb-training}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & folds & cohort 2 & 2-layer & $\div10$ & $\div100$ \\
+\midrule
+ERM                     & 34.9  & 52.3  & 24.1 & -- & -- \\
+Uniform IS              & 0.09  & $-0.04$ & $-0.02$ & 0.92 & 7.45 \\
+Prior IS                & 0.18  & 0.37  & 0.01 & 1.38 & 10.6 \\
+Metropolis              & $-0.07$ & $-0.05$ & $-0.05$ & 0.85 & 7.48 \\
+GFlowNet EW             & 9.86  & 11.8  & 4.43 & 25.1 & 29.7 \\
+GFlowNet RW             & 0.05  & 0.17  & 0.00 & 0.90 & 10.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{TFBind training at 6.528M loss evaluations, averaged over 50 steps and five overlapping splits. Middle columns give absolute averaged-gradient error; loss gap is the absolute test-loss difference from exact training, paired by split. GFN denotes the reweighted GFlowNet; bold marks the lowest error per metric and row.}
+\label{tab:tfbind-training}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{Per-example error (\%)} &
+\multicolumn{3}{c}{Averaged-gradient error ($\times 10^{-3}$)} &
+\multicolumn{3}{c}{Loss gap ($\times 10^{-3}$)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-11}
+Dataset & $r$ & IS & Metrop. & GFN & IS & Metrop. & GFN & IS & Metrop. & GFN \\
+\midrule
+TFBind8 & 1 & \textbf{2.71} & 5.31 & 3.40 & 1.88 & 3.47 & \textbf{1.87} & 0.197 & 0.055 & \textbf{0.031} \\
+ & 2 & 13.30 & 14.24 & \textbf{12.30} & 46.62 & \textbf{21.05} & 36.50 & 4.123 & \textbf{0.112} & 2.458 \\
+ & 3 & 20.13 & 19.43 & \textbf{18.74} & 139.22 & \textbf{64.60} & 116.78 & 2.450 & \textbf{0.115} & 2.261 \\
+\midrule
+TFBind10 & 1 & \textbf{2.35} & 4.28 & 2.54 & 2.44 & 2.86 & \textbf{1.68} & 0.099 & 0.012 & \textbf{0.008} \\
+ & 2 & 6.60 & 9.76 & \textbf{6.19} & 12.59 & 9.98 & \textbf{9.01} & 0.145 & \textbf{0.029} & 0.048 \\
+ & 3 & 12.67 & 14.41 & \textbf{11.38} & 47.04 & \textbf{31.98} & 35.69 & 0.105 & \textbf{0.016} & 0.050 \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\FloatBarrier
+
 \section{Reproducibility}
+
+All code, configurations and archived results are available at \url{https://github.com/AI4S-2026-RMT/gflownet-robustML}, with the final implementation provided at commit \href{https://github.com/AI4S-2026-RMT/gflownet-robustML/commit/f9ebe561a8e646ea9e54ea0374a8d49a3ed6aabe}{\texttt{f9ebe56}}. The environment is created with \texttt{uv sync}. Every experiment is defined by a Hydra profile, and each run records its resolved configuration, seed and the Git commit used to produce its results in \texttt{metadata.json}.
+
+\paragraph{Binary task.} The four final sweeps run with
+\texttt{uv run gflownet-robustml -m experiment=}\{\texttt{study} (360 jobs),
+\texttt{scaling}, \texttt{sequence\_study}, \texttt{robust\_study}\}.
+Seeds are fixed, and each method's random stream is derived from the seed and the
+method name, so rerunning a seed reproduces its numbers exactly. We verified this
+by rerunning seeds 0--2 of the accuracy study. Wall-clock times were measured
+with single-threaded BLAS and torch. The CSVs and metadata of all runs are
+archived in \texttt{results/6\_1.tar.xz}, and all binary-task figures and
+Table~1 are regenerated from it by the \texttt{paper\_figures} script, as
+described in the README.
+
+\paragraph{IMDb.} The sampler comparisons run with \texttt{uv run --group imdb gflownet-robustml -m experiment=\{imdb\_cohort1, imdb\_cohort2\}}, one job per learning rate, and the unscreened 64-review sample with \texttt{experiment=imdb\_random}. Robust training then uses \texttt{imdb\_training} (also with \texttt{experiment.budget\_divisor=10} and \texttt{100}), \texttt{imdb\_training\_mlp} and \texttt{imdb\_training\_cohort2}, which read the cohorts' selected reviews and cached BERT features. All sampler comparisons use seeds 0--4. The README gives the full commands, their order and the public downloads (reviews, synonyms and BERT checkpoint); encoding the roughly 250k review variants requires a GPU to be practical. The runs were made at earlier development commits, recorded in their metadata, and the code was cleaned up afterwards. With the cleaned code and the cached features, rerunning seed 0 at one learning rate per cohort reproduced all archived errors and evaluation counts exactly; robust training was not rerun. The CSVs and metadata are archived in \texttt{results/imdb.tar.xz}, from which \texttt{imdb.paper\_figures} regenerates the IMDb figure and tables.
+
+\paragraph{TFBind.} The full experiment runs with \texttt{uv run --locked --with pyarrow==23.0.1 gflownet-robustml -m experiment=tfbind},
+launching six jobs covering TFBind8 and TFBind10 across the fixed-head,
+tracking and robust-training experiments. The first two use data split 0
+and sampler seeds 0--2. Robust training uses five overlapping splits
+(seeds 0--4), with one corresponding sampler seed per split, three
+perturbation radii and three computational budgets. The public dataset
+downloads and detailed commands are provided in \texttt{docs/tfbind.md}.
+Reproducibility can be verified by running all six jobs in quick mode. 
+The six CSVs are archived in \texttt{results/tfbind/}, from which
+\texttt{notebooks/tfbind\_results.ipynb} regenerates the figures and
+summary tables without retraining or downloading the raw datasets.
+
 \section{Use of AI Tools}
+
+We used Claude (Anthropic) and Codex (OpenAI) as coding and writing assistants. Each author
+reviewed and takes responsibility for the output in their part; the research
+design and the interpretation of results are ours.
+\begin{itemize}
+\item \textbf{R.\ Goelzer} (binary task): Claude Code, a coding assistant,
+helped implement and test the samplers, cost accounting, experiment runners and
+analysis scripts, run and check the experiments, and draft and edit the
+binary-task text and tables. It also checked the text for consistency, typos and
+LaTeX layout. Every code change was reviewed and committed by a team member, and
+all reported numbers come from the archived runs.
+\item \textbf{M.\ Pinto} (IMDb): Claude Code was used to help implement and test the shared samplers and the IMDb code, run the experiments, create figures and clean up the code. It also was used to check and refine the text for consistency, typos and LaTeX layout. Every code change was reviewed and committed by a team member. 
+\item \textbf{T.\ Kemper} (TFBind):  OpenAI Codex helped develop
+and test the TFBind experiments, prepare the analysis notebooks
+and figures, and improve code organization and documentation.
+It also assisted in drafting and refining the TFBind section,
+checking references, and verifying the reported results against
+the archived experimental data. Every code change was reviewed
+and committed by a team member.
+\end{itemize}
 
 \end{document}
