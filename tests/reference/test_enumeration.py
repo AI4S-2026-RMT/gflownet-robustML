@@ -75,7 +75,7 @@ def test_gradient_is_the_gradient_of_the_objective() -> None:
 
 
 def test_gamma_zero_distribution_is_a_product_of_independent_bits() -> None:
-    # spec section 3: P(x_j) is proportional to exp((loss_j(x_j) - lam * [x_j != xhat_j]) / tau)
+    # P(x_j) is proportional to exp((loss_j(x_j) - lam * [x_j != xhat_j]) / tau)
     p = make(gamma=0.0, lam=1.2, tau=0.7)
     theta = theta_for(p)
     i = 2

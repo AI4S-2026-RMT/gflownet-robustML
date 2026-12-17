@@ -4,6 +4,7 @@ Thresholds come from measurements on seeds 0-2 of this fixture (eps = 2): total 
 the uniform proposal <= 0.013 (60k draws), IS <= 0.024 (S = 20k), Metropolis <= 0.033 (seed 1,
 S = 40k after 200 burn-in steps), per-site GFlowNet policy <= 0.023 after 1,000 updates, and
 reweighted untrained GFlowNet <= 0.037 (S = 20k; unweighted >= 0.39).
+Weighted proposals (rates -2 and 0.7) <= 0.014 (60k draws) and prior IS <= 0.032 (S = 20k).
 """
 
 from pathlib import Path
@@ -22,6 +23,7 @@ from gflownet_robustml.samplers import (
     CategoricalGFlowNetSampler,
     CategoricalImportanceSampler,
     CategoricalMetropolisSampler,
+    LegalProposal,
     Samples,
     UniformLegalProposal,
 )
@@ -95,6 +97,57 @@ def test_importance_sampling_matches_exact_and_costs_one_loss_per_draw() -> None
     assert max(weighted_tv(problem, theta, samples)) < 0.05
     snapshot = counting.tracker.snapshot()
     assert (snapshot.loss_evaluations, snapshot.gradient_evaluations) == (3 * 20_000, 0)
+
+
+@pytest.mark.parametrize("rate", [-2.0, 0.7])
+def test_weighted_proposal_matches_brute_force(rate: float) -> None:
+    problem, _, _ = setup()
+    proposal = LegalProposal(problem.arity, problem.max_changes, rate)
+    for i in range(3):
+        states = problem.perturbations(i)
+        weights = np.exp(rate * np.count_nonzero(states, axis=1))
+        expected = weights / weights.sum()
+        log_q = proposal.log_probability(np.full(len(states), i), states)
+        np.testing.assert_allclose(np.exp(log_q), expected, rtol=1e-12)
+        draws = proposal.draw(np.full(60_000, i), np.random.default_rng(i))
+        index = {tuple(s): k for k, s in enumerate(states)}
+        counts = np.bincount([index[tuple(x)] for x in draws], minlength=len(states))
+        assert 0.5 * np.abs(counts / len(draws) - expected).sum() < 0.03
+
+
+def test_prior_importance_sampling_weights_are_the_loss_term_and_match_exact() -> None:
+    problem, counting, theta = setup()
+    sampler = CategoricalImportanceSampler(counting, np.random.default_rng(0), proposal="prior")
+    samples = sampler.sample(theta, 20_000)
+    assert_legal(problem, samples)
+    assert max(weighted_tv(problem, theta, samples)) < 0.05
+    assert samples.log_weights is not None
+    n, s, d = samples.x.shape
+    obs = np.repeat(np.arange(n), s)
+    loss = problem.loss(theta, obs, samples.x.reshape(-1, d)).reshape(n, s)
+    # target / prior = exp(loss / (lam * eps)) up to a constant per observation
+    offset = samples.log_weights - loss / (problem.lam * problem.epsilon)
+    np.testing.assert_allclose(offset - offset[:, :1], 0.0, atol=1e-9)
+    snapshot = counting.tracker.snapshot()
+    assert (snapshot.loss_evaluations, snapshot.gradient_evaluations) == (3 * 20_000, 0)
+
+
+def test_importance_sampling_rejects_unknown_proposals_and_other_costs() -> None:
+    _, counting, _ = setup()
+    with pytest.raises(ValueError, match="proposal must be"):
+        CategoricalImportanceSampler(counting, np.random.default_rng(0), proposal="beta")
+
+    class Doubled(CachedHeadProblem):
+        def change_cost(self, obs, x):
+            return 2 * super().change_cost(obs, x)
+
+    rng = np.random.default_rng(1)
+    features = [
+        rng.normal(size=(len(legal_states(a, c)), 5)) for a, c in zip(ARITY, CAPS, strict=True)
+    ]
+    doubled = Doubled(features, [1, 0, 1], ARITY, CAPS, 0.4, 2.0)
+    with pytest.raises(ValueError, match="count changed sites"):
+        CategoricalImportanceSampler(doubled, np.random.default_rng(0), proposal="prior")
 
 
 # ---------------------------------------------------------------------- Metropolis
@@ -230,6 +283,7 @@ def test_gflownet_is_reproducible_and_leaves_global_torch_state_alone() -> None:
     ("name", "cls"),
     [
         ("categorical_importance", CategoricalImportanceSampler),
+        ("categorical_importance_prior", CategoricalImportanceSampler),
         ("categorical_mcmc", CategoricalMetropolisSampler),
         ("categorical_gflownet", CategoricalGFlowNetSampler),
         ("categorical_gflownet_reweighted", CategoricalGFlowNetSampler),

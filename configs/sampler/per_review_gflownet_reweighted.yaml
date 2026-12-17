@@ -1,0 +1,16 @@
+# One reweighted categorical GFlowNet per observation (no sharing across reviews). Match budgets
+# by giving each inner network 1/N of the shared network's trajectories (e.g. a smaller
+# batch_size via overrides).
+_target_: gflownet_robustml.samplers.per_observation.PerObservationSampler
+inner:
+  _target_: gflownet_robustml.samplers.categorical_gflownet.CategoricalGFlowNetSampler
+  _partial_: true
+  _convert_: all
+  hidden: [64, 64]
+  learning_rate: 0.001
+  batch_size: 128
+  grad_clip: 10.0
+  exploration: 0.1
+  steps_per_update: 1
+  per_site_logits: true
+  reweight: true

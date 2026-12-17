@@ -5,11 +5,14 @@ site ``j`` of observation ``i`` takes a value in ``{0, ..., arity[i, j] - 1}``, 
 at most ``max_changes[i]`` sites may be nonzero. These samplers are the categorical counterparts
 of ``importance.py`` and ``mcmc.py``; the binary samplers stay specialised to +-1 bit flips.
 
-* :class:`UniformLegalProposal` draws exactly uniformly from each observation's legal set. A
-  suffix count ``C[j, b]`` (completions of sites ``j..d-1`` using at most ``b`` changes) gives
-  each site's conditional change probability, so no rejection is needed even when the budget is
-  tiny compared with the number of sites.
-* :class:`CategoricalImportanceSampler` self-normalizes ``R / q`` with that uniform ``q``.
+* :class:`LegalProposal` draws exactly from ``q(x) proportional to exp(rate * changes(x))`` on
+  each observation's legal set. A weighted suffix count ``C[j, b]`` (completions of sites
+  ``j..d-1`` using at most ``b`` changes, each change weighted by ``exp(rate)``) gives each
+  site's conditional change probability, so no rejection is needed even when the budget is tiny
+  compared with the number of sites. :class:`UniformLegalProposal` is the case ``rate = 0``.
+* :class:`CategoricalImportanceSampler` self-normalizes ``R / q`` with the uniform proposal or
+  with the transport prior ``q(x) proportional to exp(-changes(x) / epsilon)``, the target
+  without its loss term. With the prior the weights reduce to ``exp(loss / (lam * epsilon))``.
 * :class:`CategoricalMetropolisSampler` runs persistent chains with a symmetric single-site
   proposal: a uniform site among those with more than one option, set to a uniform *different*
   option. Proposals that exceed the budget have target weight zero and are rejected without a
@@ -24,32 +27,39 @@ from gflownet_robustml.problems.base import Array, CategoricalProblem, IntArray
 from gflownet_robustml.samplers.base import Sampler, Samples
 
 
-class UniformLegalProposal:
-    """Exact uniform distribution over every observation's legal option vectors."""
+class LegalProposal:
+    """Exact distribution ``q(x) ~ exp(rate * changes(x))`` over every observation's legal set."""
 
-    def __init__(self, arity: IntArray, max_changes: IntArray) -> None:
+    def __init__(self, arity: IntArray, max_changes: IntArray, rate: float = 0.0) -> None:
         self.arity = np.asarray(arity, dtype=np.int64)
         self.max_changes = np.asarray(max_changes, dtype=np.int64)
+        self.rate = float(rate)
         n, d = self.arity.shape
         budget = int(self.max_changes.max(initial=0))
-        # log_count[i, j, b] = log #legal completions of sites j..d-1 with at most b changes left
+        # log_count[i, j, b] = log of the weighted number of legal completions of sites j..d-1
+        # with at most b changes left, each change weighted by exp(rate)
         log_count = np.zeros((n, d + 1, budget + 1))
         log_alternatives = np.log(np.maximum(self.arity - 1, 0).astype(np.float64))
         with np.errstate(divide="ignore"):
             for j in range(d - 1, -1, -1):
-                change = log_alternatives[:, j, None] + log_count[:, j + 1, :-1]
+                change = log_alternatives[:, j, None] + self.rate + log_count[:, j + 1, :-1]
                 log_count[:, j, 1:] = np.logaddexp(log_count[:, j + 1, 1:], change)
                 log_count[:, j, 0] = log_count[:, j + 1, 0]
         self._log_count = log_count
         self._log_alternatives = log_alternatives
 
     @property
-    def log_support_size(self) -> Array:
-        """``log |legal set|`` per observation, ``(N,)``; ``log q = -log_support_size``."""
+    def log_normalizer(self) -> Array:
+        """``log sum_x exp(rate * changes(x))`` over each observation's legal set, ``(N,)``."""
         return self._log_count[np.arange(len(self.arity)), 0, self.max_changes]
 
+    def log_probability(self, obs: IntArray, x: IntArray) -> Array:
+        """``log q(x)`` for legal ``x``, one value per row."""
+        changes = np.count_nonzero(np.asarray(x), axis=1)
+        return self.rate * changes - self.log_normalizer[np.asarray(obs)]
+
     def draw(self, obs: IntArray, rng: np.random.Generator) -> IntArray:
-        """One uniform legal vector per entry of ``obs``, shape ``(B, d)``."""
+        """One legal vector per entry of ``obs``, shape ``(B, d)``."""
         obs = np.asarray(obs)
         b, d = len(obs), self.arity.shape[1]
         x = np.zeros((b, d), dtype=np.int64)
@@ -59,6 +69,7 @@ class UniformLegalProposal:
             with np.errstate(divide="ignore", invalid="ignore"):
                 log_change = (
                     self._log_alternatives[obs, j]
+                    + self.rate
                     + self._log_count[obs, j + 1, np.maximum(left - 1, 0)]
                     - self._log_count[obs, j, left]
                 )
@@ -70,24 +81,61 @@ class UniformLegalProposal:
         return x
 
 
-class CategoricalImportanceSampler(Sampler):
-    """Self-normalized importance sampling with the uniform legal proposal.
+class UniformLegalProposal(LegalProposal):
+    """Exact uniform distribution over every observation's legal option vectors."""
 
-    Each call evaluates the loss on every draw (``N * S`` evaluations). The proposal ignores the
-    target, so the effective sample size collapses when the target is concentrated.
+    def __init__(self, arity: IntArray, max_changes: IntArray) -> None:
+        super().__init__(arity, max_changes, rate=0.0)
+
+    @property
+    def log_support_size(self) -> Array:
+        """``log |legal set|`` per observation, ``(N,)``; ``log q = -log_support_size``."""
+        return self.log_normalizer
+
+
+class CategoricalImportanceSampler(Sampler):
+    """Self-normalized importance sampling with a fixed legal proposal.
+
+    ``proposal="uniform"`` draws uniformly from the legal set and ignores the target, so the
+    effective sample size collapses when the target is concentrated. ``proposal="prior"`` draws
+    from the transport prior ``exp(-changes / epsilon)``, which is exact for the target's change
+    penalty; it assumes the problem's ``log_weight`` is ``(loss - lam * changes) / (lam * eps)``,
+    with ``change_cost`` counting changed sites (checked at construction). Each call evaluates
+    the loss on every draw (``N * S`` evaluations).
     """
 
-    def __init__(self, problem: CategoricalProblem, rng: np.random.Generator) -> None:
+    def __init__(
+        self, problem: CategoricalProblem, rng: np.random.Generator, proposal: str = "uniform"
+    ) -> None:
         super().__init__(problem, rng)
-        self.proposal = UniformLegalProposal(problem.arity, problem.max_changes)
+        if proposal == "uniform":
+            rate = 0.0
+        elif proposal == "prior":
+            _check_change_cost_counts_changes(problem)
+            rate = -1.0 / float(problem.epsilon)
+        else:
+            raise ValueError(f"proposal must be 'uniform' or 'prior', got {proposal!r}")
+        self.proposal = LegalProposal(problem.arity, problem.max_changes, rate)
 
     def sample(self, theta: Array, num_samples: int) -> Samples:
         n, d = self.problem.num_observations, self.problem.num_choices
         obs = np.repeat(np.arange(n), num_samples)
         x = self.proposal.draw(obs, self.rng)
-        log_q = -self.proposal.log_support_size[obs]
-        log_w = self.problem.log_weight(theta, obs, x) - log_q
+        log_w = self.problem.log_weight(theta, obs, x) - self.proposal.log_probability(obs, x)
         return Samples(x=x.reshape(n, num_samples, d), log_weights=log_w.reshape(n, num_samples))
+
+
+def _check_change_cost_counts_changes(problem: CategoricalProblem) -> None:
+    """The transport prior assumes one unit of cost per changed site."""
+    arity = np.asarray(problem.arity)
+    caps = np.asarray(problem.max_changes)
+    x = np.zeros((len(arity), arity.shape[1]), dtype=np.int64)
+    movable = (arity > 1) & (caps[:, None] > 0)
+    rows = np.flatnonzero(movable.any(axis=1))
+    x[rows, movable[rows].argmax(axis=1)] = 1
+    cost = problem.change_cost(np.arange(len(arity)), x)
+    if not np.allclose(cost, np.count_nonzero(x, axis=1)):
+        raise ValueError("the prior proposal needs change_cost to count changed sites")
 
 
 class CategoricalMetropolisSampler(Sampler):

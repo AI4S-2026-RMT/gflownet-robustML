@@ -1,4 +1,4 @@
-"""Compute-cost accounting shared by every method (spec: "one shared counter").
+"""Compute-cost accounting shared by every method.
 
 Costs are measured, not self-reported: samplers receive a :class:`CountingProblem` instead of
 the raw problem, so every call that evaluates the loss is charged automatically and a method

@@ -1,4 +1,4 @@
-"""Predictor snapshots: the fixed ``theta`` at which gradients are estimated (spec part A).
+"""Predictor snapshots: the fixed ``theta`` at which gradients are estimated.
 
 A snapshot is not a trained classifier; it is a point in the allowed parameter box.
 """

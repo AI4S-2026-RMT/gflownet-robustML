@@ -1,0 +1,63 @@
+# @package _global_
+# IMDb, cohort 1: every sampler along the same exact predictor paths. 192 test reviews of 40-200
+# words (per label, the 64 most vulnerable to a single substitution and 32 random others), each
+# with 10 editable sites, up to 3 alternatives per site and at most 4 substitutions. Run with
+# `-m` (4 jobs: the four learning rates). Budgets match the reweighted, reused GFlowNet: about
+# 3.7M loss evaluations over the 30 heads.
+name: imdb_cohort1
+experiment:
+  _target_: gflownet_robustml.imdb.benchmark.run
+  assets: outputs/imdb-assets
+  encoder_device: auto
+  screen: {vulnerable_per_label: 64, random_per_label: 32}
+  sites: 10
+  alternatives: 3
+  max_edits: 4
+  min_words: 40
+  max_words: 200
+  lam: 0.25
+  epsilon: 0.5
+  heads: 30
+  head_step: 0.01
+  seeds: [0, 1, 2, 3, 4]
+  samples: 512
+  methods:
+    importance:          # 30 * 192 * 640 = 3.69M
+      sampler: categorical_importance
+      updates: 0
+      samples: 640
+      modes: [reuse]     # stateless
+    importance_prior:    # the transport prior exp(-changes / eps) as proposal, same budget
+      sampler: categorical_importance_prior
+      updates: 0
+      samples: 640
+      modes: [reuse]
+    metropolis:          # 30 * 192 * 8 * (1 + 32) + 30 * 192 * 384 = 3.73M
+      sampler: categorical_mcmc
+      updates: 32
+      samples: 384
+      overrides: {chains: 8, steps_per_update: 1}
+    gflownet:            # equal weights: same training, no loss evaluation per draw (0.76M)
+      sampler: categorical_gflownet
+      updates: 300
+      first_updates: 3000
+      modes: [reuse]
+      overrides: {hidden: [64], batch_size: 64}
+    gflownet_reweighted: # 3000 * 64 + 29 * 300 * 64 + 30 * 192 + 30 * 192 * 512 = 3.70M
+      sampler: categorical_gflownet_reweighted
+      updates: 300
+      first_updates: 3000
+      overrides: {hidden: [64], batch_size: 64}
+    per_review_reweighted:  # one network per review, 1/192 of the trajectories each
+      sampler: per_review_gflownet_reweighted
+      updates: 6            # 192 * 6 * 16 = 18.4k trajectories per head (shared: 19.2k)
+      first_updates: 63     # 192 * 63 * 16 = 194k at the first head (shared: 192k)
+      modes: [reuse]
+      overrides: {inner: {hidden: [64], batch_size: 16}}
+
+hydra:
+  sweep:
+    subdir: lr${experiment.head_step}
+  sweeper:
+    params:
+      experiment.head_step: 0.002,0.01,0.1,0.3

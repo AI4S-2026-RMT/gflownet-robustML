@@ -1,0 +1,17 @@
+# @package _global_
+# One job per dataset and experiment. Override tfbind.part or tfbind.length to narrow a sweep.
+name: tfbind
+runner: gflownet_robustml.tfbind.study.run_experiment
+
+tfbind:
+  length: 8
+  part: fixed
+  quick: false
+  training_radii: [1, 2, 3]  # Part C only. Quick runs use radius 2.
+  workers: 1  # Parallel training splits. Reduce on machines with limited RAM.
+
+hydra:
+  sweeper:
+    params:
+      tfbind.length: 8,10
+      tfbind.part: fixed,tracking,training

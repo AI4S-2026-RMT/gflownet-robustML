@@ -1,4 +1,4 @@
-"""Controlled classification with binary measurements (spec: ``docs/spec_6_1.md``).
+"""Controlled classification with binary measurements.
 
 Measurements ``x`` and outcomes ``y`` are +-1 vectors of length ``d``. An adversary may flip
 measurements of a clean input but never the labels. The predictor ``theta`` in ``[-2, 2]^d`` has

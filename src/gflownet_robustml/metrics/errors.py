@@ -1,4 +1,4 @@
-"""Gradient-estimation error against the exact reference (spec section 5)."""
+"""Gradient-estimation error against the exact reference."""
 
 from __future__ import annotations
 

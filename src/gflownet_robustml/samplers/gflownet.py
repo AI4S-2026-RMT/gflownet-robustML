@@ -1,4 +1,4 @@
-"""Conditional GFlowNet that constructs a perturbation one bit at a time (spec section 4).
+"""Conditional GFlowNet that constructs a perturbation one bit at a time.
 
 Construction. Bits are decided in the fixed order ``j = 0 .. d-1``. Step ``j`` decides whether to
 flip bit ``j`` of the clean input, using the observation features (clean input and labels) and

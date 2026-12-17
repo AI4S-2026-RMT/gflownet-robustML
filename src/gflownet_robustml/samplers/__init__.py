@@ -8,6 +8,7 @@ from gflownet_robustml.samplers.base import Sampler, Samples
 from gflownet_robustml.samplers.categorical import (
     CategoricalImportanceSampler,
     CategoricalMetropolisSampler,
+    LegalProposal,
     UniformLegalProposal,
 )
 from gflownet_robustml.samplers.categorical_gflownet import CategoricalGFlowNetSampler
@@ -24,6 +25,7 @@ __all__ = [
     "ExactIndependentSampler",
     "GFlowNetSampler",
     "ImportanceSampler",
+    "LegalProposal",
     "MetropolisSampler",
     "Sampler",
     "Samples",

@@ -32,7 +32,7 @@ def run(cfg: DictConfig, output_dir: Path) -> None:
     """Run one configured job, writing its results into `output_dir`.
 
     Section 6.1 profiles set a top-level `runner` (dotted path to
-    `run_experiment(cfg, output_dir)`), the IMDB profiles an `experiment._target_` node. Without
+    `run_experiment(cfg, output_dir)`), the IMDb profiles an `experiment._target_` node. Without
     either, only metadata is recorded.
     """
     path = write_metadata(cfg, output_dir)

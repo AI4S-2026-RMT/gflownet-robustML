@@ -1,0 +1,13 @@
+# @package _global_
+# IMDb without screening: 64 random reviews. No sampler runs; `path.json` reports how much of the
+# squared gradient norm the two largest reviews carry, the reason for screening the cohorts.
+defaults:
+  - imdb_cohort1
+  - _self_
+name: imdb_random
+experiment:
+  screen: null
+  reviews_per_label: 32
+  heads: 2
+  head_step: 0.1
+  seeds: []
