@@ -1,18 +1,14 @@
 # Notebooks
 
-## Results (`results.ipynb`)
+## IMDb
+
+Open [IMDb results](imdb_results.ipynb) for the report's IMDb figure and tables. All outputs are saved.
+Run All rebuilds them from [`results/imdb.tar.xz`](../results/imdb.tar.xz), with the code that makes
+the report's figure and tables.
 
 ```sh
-uv sync --group notebook
-uv run --group notebook jupyter lab notebooks/results.ipynb
+uv run --locked --group notebook jupyter lab notebooks/imdb_results.ipynb
 ```
-
-Run all cells. It plots the large IMDB benchmark (`outputs/imdb-large/`): gradient
-concentration, accuracy against cost, reuse across heads, and policy TV against gradient error.
-
-Dropdowns redraw saved results only. Nothing is retrained. The plotting code is in
-`results_plots.py`. This is an earlier study than the one in the report, and its saved outputs are
-not in the repository, so rerunning the cells needs a local copy of them.
 
 ## TFBind
 
