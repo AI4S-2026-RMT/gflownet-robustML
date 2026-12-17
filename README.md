@@ -10,7 +10,7 @@ The repository contains:
   (exact coordinatewise, importance sampling, Metropolis MCMC, a conditional GFlowNet trained
   with trajectory balance, optionally reweighted), plus categorical versions of the samplers;
 - the Section 6.1 experiment runners and their analysis;
-- the IMDb word-substitution application (Section 6.2).
+- the IMDb word-substitution and TFBind applications (Section 6.2).
 
 ## Setup
 
@@ -247,6 +247,19 @@ This rebuilds the path figure, the three tables and the numbers quoted in the te
 instead to use new runs. In the archive, the prior-IS runs of cohort 1 are in their own
 `lr*-prior` folders, because that method was added later on the same exact paths.
 
+## TFBind
+
+Open [TFBind results](notebooks/tfbind_results.ipynb) to explore the fixed classifier,
+sampler reuse and independent training on both datasets. The notebook reads saved CSVs.
+
+```sh
+uv run --locked --group notebook jupyter lab notebooks/tfbind_results.ipynb
+```
+
+The [TFBind8](notebooks/tfbind8.ipynb) and [TFBind10](notebooks/tfbind10.ipynb) notebooks
+explain the data and label choices. See the [run guide](docs/tfbind.md) for
+data setup, the Hydra profile `experiment=tfbind` and the main findings.
+
 ## Checks
 
 - **Git hooks** (pre-commit): whitespace/yaml/toml hygiene, `uv.lock` freshness, ruff
@@ -260,10 +273,10 @@ instead to use new runs. In the archive, the prior-IS runs of cohort 1 are in th
 
 ```
 src/gflownet_robustml/   library code: cli.py (hydra entry point), problems/, reference/,
-                         metrics/, samplers/, experiments/, analysis/, imdb/
+                         metrics/, samplers/, experiments/, analysis/, imdb/, tfbind/
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 results/                 archived results of the report (CSVs and run metadata)
 docs/overleaf/           project description and its LaTeX source
-notebooks/               plots of an earlier IMDb study (optional `notebook` group)
+notebooks/               TFBind notebooks and earlier IMDb plots (optional `notebook` group)
 ```

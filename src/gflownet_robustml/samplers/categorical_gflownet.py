@@ -25,10 +25,11 @@ evaluations; each new predictor costs ``N`` more for the offsets. CPU, float32.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import numpy as np
 import torch
+from numpy.typing import NDArray
 from torch import nn
 
 from gflownet_robustml.problems.base import Array, CategoricalProblem, IntArray
@@ -49,6 +50,7 @@ class CategoricalGFlowNetSampler(Sampler):
         steps_per_update: int = 1,
         per_site_logits: bool = True,
         reweight: bool = False,
+        valid_options: Callable[[IntArray, IntArray, int], NDArray[np.bool_]] | None = None,
     ) -> None:
         hidden = [int(h) for h in hidden]
         if not hidden or min(hidden) < 1:
@@ -64,6 +66,8 @@ class CategoricalGFlowNetSampler(Sampler):
         self.steps_per_update = steps_per_update
         self.per_site_logits = per_site_logits
         self.reweight = reweight
+        # Optional per-observation mask for options with at least one legal completion.
+        self.valid_options = valid_options
 
         self._arity = torch.as_tensor(np.asarray(problem.arity), dtype=torch.long)
         self._budget = torch.as_tensor(np.asarray(problem.max_changes), dtype=torch.long)
@@ -109,7 +113,10 @@ class CategoricalGFlowNetSampler(Sampler):
     def log_probability(self, obs: IntArray, x: IntArray) -> Array:
         """``log P_w(x | obs)`` of the current policy; free of loss evaluations."""
         with torch.no_grad():
-            lp = self._log_prob(torch.as_tensor(np.asarray(obs)), torch.as_tensor(np.asarray(x)))
+            lp = self._log_prob(
+                torch.as_tensor(np.asarray(obs), dtype=torch.long),
+                torch.as_tensor(np.asarray(x), dtype=torch.long),
+            )
         return lp.numpy().astype(np.float64)
 
     # ------------------------------------------------------------------ internals
@@ -120,11 +127,18 @@ class CategoricalGFlowNetSampler(Sampler):
             self._offset = self.problem.log_weight(theta, np.arange(n), self.problem.clean_inputs)
             self._theta = np.array(theta, copy=True)
 
-    def _legal(self, obs: torch.Tensor, site: int, used: torch.Tensor) -> torch.Tensor:
+    def _legal(
+        self, obs: torch.Tensor, site: int, used: torch.Tensor, actions: torch.Tensor
+    ) -> torch.Tensor:
         """``(B, k)`` mask of legal options at ``site`` given ``used`` changes so far."""
         in_range = self._options[None, :] < self._arity[obs, site][:, None]
         budget_left = (used < self._budget[obs])[:, None]
-        return in_range & ((self._options[None, :] == 0) | budget_left)
+        legal = in_range & ((self._options[None, :] == 0) | budget_left)
+        if self.valid_options is not None:
+            legal &= torch.as_tensor(
+                self.valid_options(obs.numpy(), actions[:, :site].numpy(), site)
+            )
+        return legal
 
     def _step_logits(self, output: torch.Tensor, site: int) -> torch.Tensor:
         if self.per_site_logits:
@@ -143,7 +157,7 @@ class CategoricalGFlowNetSampler(Sampler):
         log_prob = torch.zeros(b)
         for j in range(d):
             output = self._policy(torch.cat([cond, prefix.flatten(1)], dim=1))
-            legal = self._legal(obs, j, used)
+            legal = self._legal(obs, j, used, actions)
             logp = self._step_logits(output, j).masked_fill(~legal, -torch.inf).log_softmax(1)
             prob = logp.exp()
             if exploration:
@@ -169,9 +183,14 @@ class CategoricalGFlowNetSampler(Sampler):
         used_before = changed.cumsum(1) - changed
         total = torch.zeros(b)
         for j in range(d):
-            legal = self._legal(obs, j, used_before[:, j])
+            legal = self._legal(obs, j, used_before[:, j], actions)
             logits = self._step_logits(output[:, j], j).masked_fill(~legal, -torch.inf)
-            total = total + logits.log_softmax(1).gather(1, actions[:, j, None]).squeeze(1)
+            if self.valid_options is not None:
+                # An invalid supplied path can enter a prefix with no valid child.
+                logits = torch.where(legal.any(1, keepdim=True), logits, 0.0)
+            selected = actions[:, j, None]
+            logp = logits.log_softmax(1).gather(1, selected)
+            total = total + logp.masked_fill(~legal.gather(1, selected), -torch.inf).squeeze(1)
         return total
 
     def _train_step(self, theta: Array) -> None:
