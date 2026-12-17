@@ -54,11 +54,11 @@ uv run --locked --with pyarrow==23.0.1 gflownet-robustml -m experiment=tfbind
 
 - Limit the sweep by appending `tfbind.length=10`, `tfbind.part=fixed,tracking` or `tfbind.part=training`. Without `-m`, the defaults select part A on TFBind8.
 - To check the pipeline quickly, append `tfbind.quick=true`. A uses the smallest budget and one sampler seed, B uses the slow path at medium budget with one sampler seed and C runs split 0 at radius 2 with the low budget. Quick runs and single-radius runs are partial results. The full notebook reads all three radii.
-- C is the expensive part. Append `tfbind.workers=5` to run its five splits in parallel if memory permits. The default is one worker. A and B use split 0 and sampler seeds 0–2. C uses seeds 0–4 for the splits and the samplers.
+- C is the expensive part. Append `tfbind.workers=5` to run its five splits in parallel if memory permits. The default is one worker. A and B use split 0 and sampler seeds 0 to 2. C uses seeds 0 to 4 for the splits and the samplers.
 - A single job writes under `outputs/tfbind/<date>/<time>/`. A sweep writes under `multirun/tfbind/<date>/<time>/<job-number>/`. Each job saves a CSV, Hydra configuration, metadata and a source snapshot. The training CSVs summarize the runs without storing model weights.
 - To inspect a new **complete** sweep, change `folder` in the results notebook to the timestamp directory, for example `root / "multirun" / "tfbind" / "<date>" / "<time>"`, substituting the actual date and time. Run All again. To publish that sweep, copy only the six CSVs from its numbered subdirectories into `results/tfbind/` after review. Hydra leaves the published tables untouched.
 
-For a B-only sweep, set `tracking_folder` to the new sweep’s timestamp directory and use `plots.load(folder, tracking_folder=tracking_folder)` in the notebook. It will read A and C from the original folder.
+For a B-only sweep, set `tracking_folder` to the new sweep's timestamp directory and use `plots.load(folder, tracking_folder=tracking_folder)` in the notebook. It will read A and C from the original folder.
 
 ## What to look for
 
@@ -66,9 +66,9 @@ We predict whether a complete input has a score above the training 90th percenti
 
 **A · Fixed classifier.** Estimate the gradient at the same starting head on 64 balanced examples at radius 2. We use the same frozen encoder and update only the last linear layer in all three experiments. Compare error against both loss calls and time. At the highest budget, IS had the smallest median per-example error on both panels. Exact enumeration was cheaper in queries at that budget.
 
-**Metropolis** denotes two independent Metropolis–Hastings chains per example. They start at the original example and keep their last states when the classifier changes. Each update pays to rescore both states. Only the GFlowNet has a restart comparison.
+**Metropolis** denotes two independent Metropolis-Hastings chains per example. They start at the original example and keep their last states when the classifier changes. Each update pays to rescore both states. Only the GFlowNet has a restart comparison.
 
-**B · Tracking.** Each sampler sees the same six heads on eight balanced examples at radius 2. Exact gradient descent generates the paths. Learning rates 0, 0.05 and 0.25 give stationary, slow and fast paths. The CSV records the average total variation distance between successive exact target distributions in `target_tv`. Step 0 is the common starting head. For each seed we average errors over steps 1–5 and charge all six steps. We then take the median across three seeds.
+**B · Tracking.** Each sampler sees the same six heads on eight balanced examples at radius 2. Exact gradient descent generates the paths. Learning rates 0, 0.05 and 0.25 give stationary, slow and fast paths. The CSV records the average total variation distance between successive exact target distributions in `target_tv`. Step 0 is the common starting head. For each seed we average errors over steps 1 to 5 and charge all six steps. We then take the median across three seeds.
 
 The original comparison is the slow path at medium budget. The first three columns use reweighted GFNs. The equal-weight GFN also retains one shared policy.
 
@@ -77,7 +77,7 @@ The original comparison is the slow path at medium budget. The first three colum
 | TFBind8 | 48.57% | 55.89% | 13.53% | 49.77% | 3.19% | 8.11% |
 | TFBind10 | 36.64% | 38.04% | 7.99% | 23.40% | 3.05% | 6.80% |
 
-**Cost to reach a target.** Use the lowest tested tier whose median per-example error meets the threshold. On the slow TFBind8 path, the shared retained GFN reaches 20% with 13,872 queries versus 55,344 for either restarting or keeping separate policies. That saves 41,472 queries (75%) on this grid. At 10% both shared GFNs need the high tier and the separate policies miss the target. On TFBind10 the shared retained GFN still saves 75% at 10% error on the slow path, though IS reaches 10% with just 3,504 queries. The notebook shows each qualifying tier’s actual queries and elapsed time. The three tiers give a coarse comparison on one panel per dataset.
+**Cost to reach a target.** Use the lowest tested tier whose median per-example error meets the threshold. On the slow TFBind8 path, the shared retained GFN reaches 20% with 13,872 queries versus 55,344 for either restarting or keeping separate policies. That saves 41,472 queries (75%) on this grid. At 10% both shared GFNs need the high tier and the separate policies miss the target. On TFBind10 the shared retained GFN still saves 75% at 10% error on the slow path, though IS reaches 10% with just 3,504 queries. The notebook shows each qualifying tier's actual queries and elapsed time. The three tiers give a coarse comparison on one panel per dataset.
 
 **Effect of speed.** At high budget on TFBind8, reuse barely changes per-example error on the slow path (3.67% to 3.61%) and helps on the fast path (10.19% to 4.14%). On TFBind10, reuse helps at high budget on both paths. IS beats the shared retained GFN on per-example error in all 18 dataset, speed and budget combinations. The mean-gradient ranking can differ. For example, the high-budget fast TFBind8 path gives 0.0317 for the shared retained GFN and 0.0359 for IS.
 
@@ -98,7 +98,7 @@ Training at radius 3 wins on the widest test in every split. The radius 1 test f
 
 **C2 · Independent training.** Start each head at the same parameters. Train for 50 updates at learning rate 0.05 on 1,024 balanced examples. ERM uses the original inputs. Exact DRO enumerates each allowed neighborhood. Every sampled method follows its own gradient. We recompute the exact gradient at that head for diagnostics outside the training timer.
 
-At the highest matched budget, IS gave the lowest per-example gradient error in all 10 radius 1 comparisons across both datasets. The reweighted GFN won all 10 at radius 2 and 8 of 10 at radius 3. **Metropolis came closest to exact test loss** in 16 of 18 dataset–radius–budget combinations among IS, Metropolis and the reweighted GFN. The reweighted GFN came closest in both high-budget radius 1 cases. The table shows high-budget five-split means. We take the absolute difference from exact within each split before averaging.
+At the highest matched budget, IS gave the lowest per-example gradient error in all 10 radius 1 comparisons across both datasets. The reweighted GFN won all 10 at radius 2 and 8 of 10 at radius 3. **Metropolis came closest to exact test loss** in 16 of 18 combinations of dataset, radius and budget among IS, Metropolis and the reweighted GFN. The reweighted GFN came closest in both high-budget radius 1 cases. The table shows high-budget five-split means. We take the absolute difference from exact within each split before averaging.
 
 | Dataset | Radius | Exact test loss | IS gap | Metropolis gap | Reweighted GFN gap |
 |---|---:|---:|---:|---:|---:|
@@ -119,13 +119,13 @@ Differences were larger at low budget, especially on TFBind8. With cached featur
 | Medium | 32 | 32 | 2,312 | 13,872 |
 | High | 128 | 128 | 9,224 | 55,344 |
 
-- The cap includes eight original scores, 64 losses per policy batch and eight examples’ final draws. Separate GFNs split the batches evenly. The equal-weight GFN spends its unused scoring budget on 1, 4 or 16 extra batches. IS uses all queries for draws. Metropolis spends 16 per head rescoring two chains per example.
+- The cap includes eight original scores, 64 losses per policy batch and eight examples' final draws. Separate GFNs split the batches evenly. The equal-weight GFN spends its unused scoring budget on 1, 4 or 16 extra batches. IS uses all queries for draws. Metropolis spends 16 per head rescoring two chains per example.
 - On the stationary path, retained policies cache the original scores after step 0, saving 40 calls over five transitions. The CSV reports actual cumulative `loss_queries`, `gradient_rows` and `seconds`. Timing includes setup and adaptation and excludes computing the exact path and diagnostics.
 - Exact enumeration takes only 340 distinct queries per head on TFBind8 and 506 on TFBind10. It costs fewer queries than every sampled tier on these small panels. A stationary exact gradient could also be computed once and reused.
 
 ## Training budgets and metrics
 
-| Part C tier | Policy batches per step | Draws per example | Reweighted GFN / IS / Metropolis queries | Equal-weight GFN / matched controls |
+| Part C tier | Batches per step | Draws per example | Queries for reweighted GFN, IS and Metropolis | Queries for equal-weight GFN and matched controls |
 |---|---:|---:|---:|---:|
 | Low | 100 | 4 | 576,000 | 371,200 |
 | Medium | 300 | 16 | 1,830,400 | 1,011,200 |
@@ -134,5 +134,5 @@ Differences were larger at low budget, especially on TFBind8. With cached featur
 - Each policy batch uses 64 losses. Reweighting scores the final draws. Compare `weighted` to `is` and `mh`, and `flow` to `is_native` and `mh_native`. The CSV keys `mh` and `mh_native` both use persistent Metropolis at different query budgets. Gradient evaluations and seconds are reported separately. Jobs ran concurrently, so timings are indicative.
 - `stacked` is relative error across the per-example gradient matrix. `update_error` is the Euclidean error of the mean gradient. Errors can cancel in the average. Both are averaged over updates. ERM optimizes a different objective.
 - `mean_neighbors` and `isolated` describe the 1,024 training anchors. The `exact_test_r1`, `exact_test_r2` and `exact_test_r3` columns give the exact reference head's losses on three fixed evaluation neighborhoods. They repeat across methods within a split and training radius. The notebook reads one reference per split and radius.
-- `robust_loss` averages **0.25 × log Σ q(j) exp(4 × loss(j))** on same-class test neighborhoods, giving equal weight to both classes. The prior q is proportional to exp(−distance / (0.125 × length)) and normalized within each neighborhood, including the original.
+- `robust_loss` averages $0.25 \log \sum_j q(j) \exp(4 \times \mathrm{loss}(j))$ on same-class test neighborhoods, giving equal weight to both classes. The prior $q$ is proportional to $\exp(-\mathrm{distance}/(0.125 \times \mathrm{length}))$ and normalized within each neighborhood, including the original.
 - `balanced` averages class recalls. `preserved` and `changed` score training-to-test pairs exactly at the indicated distance against the test endpoint's own class, balancing directions. `strict` requires a correct original and all same-class test neighbors through the radius, excluding empty neighborhoods. `disagreement` and `probability_mae` compare predictions with exact DRO.
