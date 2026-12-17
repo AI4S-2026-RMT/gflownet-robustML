@@ -25,11 +25,11 @@ problem:
   gamma: 1.0
   tau: 0.5
 
-# E1 grid; run with `-m` (108 jobs).
+# E1 grid; run with `-m` (360 jobs).
 hydra:
   sweeper:
     params:
       problem.d: 8,12,16
       problem.gamma: 0,0.5,1,2
       problem.tau: 0.1,0.5,1
-      seed: 0,1,2
+      seed: 0,1,2,3,4,5,6,7,8,9
