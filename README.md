@@ -257,7 +257,7 @@ uv run --locked --group notebook jupyter lab notebooks/tfbind_results.ipynb
 ```
 
 The [TFBind8](notebooks/tfbind8.ipynb) and [TFBind10](notebooks/tfbind10.ipynb) notebooks
-explain the data and label choices. See the [run guide](results/tfbind/README.md) for
+explain the data and label choices. See the [run guide](docs/tfbind.md) for
 data setup, the Hydra profile `experiment=tfbind` and the main findings.
 
 ## Checks

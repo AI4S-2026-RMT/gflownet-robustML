@@ -18,7 +18,7 @@ FILES = {8: "tfbind8-data/six6_ref_r1.parquet", 10: "tfbind10-data/observations.
 def load_scores(path: Path, length: int) -> Array:
     """Index the complete measured landscape in lexicographic A, C, G, T order."""
     if not path.is_file():
-        raise FileNotFoundError(f"Missing {path}. See results/tfbind/README.md for setup.")
+        raise FileNotFoundError(f"Missing {path}. See docs/tfbind.md for setup.")
     if length == 10:
         return pho4(path)
     if length != 8:

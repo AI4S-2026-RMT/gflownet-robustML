@@ -2,9 +2,9 @@
 
 ## Explore the results
 
-Open [TFBind results](../../notebooks/tfbind_results.ipynb) to read the complete notebook without running any cells. Each figure shows TFBind8 on the left and TFBind10 on the right. Part C shows all three radii. The appendix includes tracking curves at every speed and budget and the stricter error targets.
+Open [TFBind results](../notebooks/tfbind_results.ipynb) to read the complete notebook without running any cells. Each figure shows TFBind8 on the left and TFBind10 on the right. Part C shows all three radii. The appendix includes tracking curves at every speed and budget and the stricter error targets.
 
-To rebuild the plots from the six CSVs, run this command from the repository root with Python 3.12 and uv, then choose **Run All**. The [plotting helper](../../notebooks/tfbind_plots.py) uses no raw data.
+To rebuild the plots from the six CSVs, run this command from the repository root with Python 3.12 and uv, then choose **Run All**. The [plotting helper](../notebooks/tfbind_plots.py) uses no raw data.
 
 ```sh
 uv run --locked --group notebook jupyter lab notebooks/tfbind_results.ipynb
@@ -12,9 +12,9 @@ uv run --locked --group notebook jupyter lab notebooks/tfbind_results.ipynb
 
 | Part | Question | TFBind8 | TFBind10 |
 |---|---|---|---|
-| A · Fixed | Which gradient estimator is most accurate for the cost? | [48 estimates](tfbind8_fixed.csv) | [48 estimates](tfbind10_fixed.csv) |
-| B · Tracking | How much do sharing and reuse help at equal cost? | [972 estimates](tfbind8_tracking.csv) | [972 estimates](tfbind10_tracking.csv) |
-| C · Training | Does a better estimate improve prediction? | [300 runs](tfbind8.csv) | [300 runs](tfbind10.csv) |
+| A · Fixed | Which gradient estimator is most accurate for the cost? | [48 estimates](../results/tfbind/tfbind8_fixed.csv) | [48 estimates](../results/tfbind/tfbind10_fixed.csv) |
+| B · Tracking | How much do sharing and reuse help at equal cost? | [972 estimates](../results/tfbind/tfbind8_tracking.csv) | [972 estimates](../results/tfbind/tfbind10_tracking.csv) |
+| C · Training | Does a better estimate improve prediction? | [300 runs](../results/tfbind/tfbind8.csv) | [300 runs](../results/tfbind/tfbind10.csv) |
 
 ## Prepare the data for reruns
 
@@ -32,11 +32,11 @@ curl -fL 'https://huggingface.co/datasets/sci-modeling-bench/design-bench/resolv
 uv run --locked --group notebook --with pyarrow==23.0.1 jupyter lab notebooks/tfbind8.ipynb notebooks/tfbind10.ipynb
 ```
 
-[TFBind8](../../notebooks/tfbind8.ipynb) and [TFBind10](../../notebooks/tfbind10.ipynb) show the training score distribution, threshold and class preservation by distance on split 0. Neither notebook trains a model.
+[TFBind8](../notebooks/tfbind8.ipynb) and [TFBind10](../notebooks/tfbind10.ipynb) show the training score distribution, threshold and class preservation by distance on split 0. Neither notebook trains a model.
 
 ## Run the experiments
 
-The [Hydra profile](../../configs/experiment/tfbind.yaml) uses the project CLI and [TFBind runner](../../src/gflownet_robustml/tfbind/study.py). Start with one quick job, then run the complete sweep when needed.
+The [Hydra profile](../configs/experiment/tfbind.yaml) uses the project CLI and [TFBind runner](../src/gflownet_robustml/tfbind/study.py). Start with one quick job, then run the complete sweep when needed.
 
 ```sh
 # Quick check of A on TFBind8

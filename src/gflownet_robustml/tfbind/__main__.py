@@ -22,7 +22,7 @@ def main():
         "quick.csv" if args.quick else "runs.csv"
     )
     if not args.data.is_file():
-        parser.error(f"Missing {args.data}. See results/tfbind/README.md for setup.")
+        parser.error(f"Missing {args.data}. See docs/tfbind.md for setup.")
     if output.exists():
         parser.error(f"{output} already exists. Choose a fresh --output file.")
     rows = training(args.data, args.length, args.quick, args.workers)

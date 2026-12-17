@@ -18,7 +18,7 @@ not in the repository, so rerunning the cells needs a local copy of them.
 
 Open [TFBind results](tfbind_results.ipynb) to compare TFBind8 and TFBind10 side by side.
 All plots are saved. Run All rebuilds them from the six CSVs in
-[`results/tfbind/`](../results/tfbind/README.md). The [TFBind8](tfbind8.ipynb) and
+[`results/tfbind/`](../results/tfbind/). See the [run guide](../docs/tfbind.md) for setup. The [TFBind8](tfbind8.ipynb) and
 [TFBind10](tfbind10.ipynb) dataset notebooks need the raw files only for reruns.
 
 ```sh
