@@ -2,7 +2,7 @@
 
 A *problem* fixes the observations and the model family. For an observation ``i`` and a
 predictor ``theta`` it defines the unnormalized adversarial weight ``R_theta(z | z_i)`` over
-perturbations ``z`` of that observation (spec section 1). Samplers only ever see this weight and
+perturbations ``z`` of that observation. Samplers only ever see this weight and
 the loss gradient; they never see the normalizing constant.
 
 Perturbations are represented as arrays of ``num_choices`` discrete entries. Their encoding is

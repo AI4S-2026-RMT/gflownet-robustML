@@ -2,9 +2,6 @@
 # Install once with: uv run pre-commit install --install-hooks
 default_install_hook_types: [pre-commit, pre-push]
 
-# Paper sources are synced with Overleaf; never rewrite them.
-exclude: ^docs/overleaf/
-
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

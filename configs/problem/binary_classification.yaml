@@ -1,4 +1,4 @@
-# Experiment 6.1 problem (docs/spec_6_1.md). tau = d * lam * eps.
+# Experiment 6.1 problem. tau = d * lam * eps.
 _target_: gflownet_robustml.problems.binary_classification.BinaryClassificationProblem.generate
 d: 8
 gamma: 1.0

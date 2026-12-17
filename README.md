@@ -1,9 +1,8 @@
 # gflownet-robustML
 
 Learning discrete adversarial distributions with GFlowNets for entropy-regularized
-Wasserstein DRO (EPFL AI4Science course project). The paper source lives in
-[docs/overleaf/](docs/overleaf/); [docs/spec_6_1.md](docs/spec_6_1.md) translates its
-Section 6.1 (controlled classification with binary measurements) into what the code implements.
+Wasserstein DRO (EPFL AI4Science course project). Section numbers below are those of the project
+brief: 6.1 is the controlled classification task with binary measurements, 6.2 the applications.
 
 The repository contains:
 
@@ -11,7 +10,7 @@ The repository contains:
   (exact coordinatewise, importance sampling, Metropolis MCMC, a conditional GFlowNet trained
   with trajectory balance, optionally reweighted), plus categorical versions of the samplers;
 - the Section 6.1 experiment runners and their analysis;
-- the IMDB word-substitution application (Section 6.2).
+- the IMDb word-substitution application (Section 6.2).
 
 ## Setup
 
@@ -22,11 +21,10 @@ uv sync
 uv run pre-commit install --install-hooks   # one-time: enable git hooks
 ```
 
-Optional dependency groups, not needed for Section 6.1 or CI:
+Optional dependency group, not needed for Section 6.1 or CI:
 
 ```sh
-uv sync --group imdb       # transformers, for the IMDB application
-uv sync --group notebook   # jupyter, ipywidgets, pandas, for notebooks/
+uv sync --group imdb       # transformers, for the IMDb application
 ```
 
 ## Everyday commands
@@ -75,7 +73,7 @@ For timing comparisons, limit BLAS threads too (the runner already sets one torc
 | --- | --- |
 | `problem/` | the binary-classification instance: `d`, `gamma`, `lam`, `tau`, `n`, `n_test` |
 | `predictor/` | how the fixed predictor snapshot is drawn |
-| `sampler/` | one yaml per method: `exact_independent`, `importance`, `mcmc_individual`, `mcmc_joint`, `gflownet`, `gflownet_reweighted`, and `categorical_*` for IMDB |
+| `sampler/` | one yaml per method: `exact_independent`, `importance`, `mcmc_individual`, `mcmc_joint`, `gflownet`, `gflownet_reweighted`, and `categorical_*`, `per_review_*` for IMDb |
 | `schedule/{smoke,study,scaling}/` | per-method budget: protocol (`fresh` or `continuing`) and checkpoints `(updates, num_samples)` |
 | `experiment/` | profiles that combine the above and set the sweep grid |
 
@@ -183,16 +181,70 @@ uv run python -m gflownet_robustml.analysis.paper_figures \
     $R/study/*/* $R/scaling/*/* $R/sequence_study/*/* $R/robust_study/*/* reports/figures
 ```
 
-## Section 6.2: IMDB word substitutions
+## Section 6.2: IMDb word substitutions
 
-Needs `uv sync --group imdb`. The application has an
-[enumerable gradient benchmark](docs/imdb_restricted.md),
-a [larger exact benchmark](docs/imdb_medium.md) with hundreds of variants per review,
-a [large exact benchmark](docs/imdb_large.md) with about 99k variants and matched budgets,
-and an [end-to-end BERT training-size grid](docs/imdb_full.md) using the full substitution space
-(profiles `imdb_restricted`, `imdb_medium`, `imdb_large`, `imdb_full`).
-The [results notebook](notebooks/results.ipynb) plots the large benchmark from saved outputs (see
-[notebooks/README.md](notebooks/README.md)).
+Robust training of the 769-parameter head of a frozen, fine-tuned BERT against synonym
+substitutions. Every legal variant of a review is encoded once and cached, so exact robust
+gradients are available as references and for evaluation.
+
+### Inputs
+
+Public downloads, about 700 MB, into the gitignored `outputs/`:
+
+```sh
+uv sync --group imdb
+A=outputs/imdb-assets; mkdir -p $A/bert
+curl -fL https://s3.amazonaws.com/fast-ai-nlp/imdb.tgz -o $A/imdb.tgz
+curl -fL 'https://drive.usercontent.google.com/download?id=1Bp0xGybTLI24JDn4y3I7g6JGSAc7hZP6&export=download&confirm=t' -o $A/filtered.zip
+curl -fL 'https://huggingface.co/jongador/bert-imdb-512/resolve/a649e72096531e5a5919acb652e1881fda30c160/{model.safetensors,config.json,tokenizer.json,tokenizer_config.json,special_tokens_map.json,vocab.txt}' -o "$A/bert/#1"
+```
+
+These are the IMDb reviews, the context-filtered synonyms of Ivgi and Berant (2021; the loader
+checks the archive's digest) and the BERT checkpoint.
+
+### Experiments
+
+```sh
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+O=outputs/imdb
+# Gradient accuracy along exact predictor paths, one job per learning rate
+uv run --group imdb gflownet-robustml -m experiment=imdb_cohort1 hydra.sweep.dir=$O/cohort1
+uv run --group imdb gflownet-robustml -m experiment=imdb_cohort2 hydra.sweep.dir=$O/cohort2
+# Robust training: each sampler's gradients train its own head
+uv run gflownet-robustml experiment=imdb_training hydra.run.dir=$O/training/linear
+uv run gflownet-robustml experiment=imdb_training_mlp hydra.run.dir=$O/training/mlp
+uv run gflownet-robustml experiment=imdb_training experiment.budget_divisor=10 hydra.run.dir=$O/training/budget10
+uv run gflownet-robustml experiment=imdb_training experiment.budget_divisor=100 hydra.run.dir=$O/training/budget100
+uv run gflownet-robustml experiment=imdb_training_cohort2 hydra.run.dir=$O/training/cohort2
+# Gradient concentration in 64 random reviews, the reason for screening the cohorts
+uv run --group imdb gflownet-robustml experiment=imdb_random hydra.run.dir=$O/random
+```
+
+| Profile | Contents |
+| --- | --- |
+| `imdb_cohort1` | 192 reviews of 40-200 words, enriched in vulnerable ones; 30 heads at learning rates 0.002, 0.01, 0.1 and 0.3; every sampler, five seeds |
+| `imdb_cohort2` | the same on 192 reviews of 201-320 words, at 0.002 and 0.01 |
+| `imdb_training` | 30 training steps per sampler on one half of cohort 1, exact evaluation on the other half, then swapped |
+| `imdb_training_mlp` | the same for a two-layer head |
+| `imdb_training_cohort2` | the heads of `imdb_training`, evaluated on cohort 2 |
+| `imdb_random` | 64 unscreened reviews, no sampler |
+
+The first run of a cohort screens the pool and encodes about 250k variants, which needs a GPU (CUDA
+or Apple MPS) to be practical; later runs load the cache. Run the profiles in this order: training
+reads the cohort's selection and cached features. In the loss-evaluation counts, an evaluation is
+one dot product with cached features, so wall-clock times are not BERT timings.
+
+### Report figure and tables
+
+```sh
+tar -xJf results/imdb.tar.xz -C results
+uv run python -m gflownet_robustml.imdb.paper_figures results/imdb reports/figures
+```
+
+This rebuilds the path figure, the three tables and the numbers quoted in the text
+(`imdb_numbers.json`) from the committed results (CSVs and run metadata); give `outputs/imdb`
+instead to use new runs. In the archive, the prior-IS runs of cohort 1 are in their own
+`lr*-prior` folders, because that method was added later on the same exact paths.
 
 ## Checks
 
@@ -210,11 +262,5 @@ src/gflownet_robustml/   library code: cli.py (hydra entry point), problems/, re
                          metrics/, samplers/, experiments/, analysis/, imdb/
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
-notebooks/               result notebooks (optional `notebook` group)
-docs/                    spec_6_1.md (experiment spec), imdb_*.md (Section 6.2); docs/overleaf holds the paper
-docs/tex/                LaTeX versions of docs/*.md and main.tex (generated)
+results/                 archived results of the report (CSVs and run metadata)
 ```
-
-The Markdown docs are the source. After editing one, regenerate the LaTeX with
-`python docs/tex/build.py` (standard library only); a test fails while they differ.
-Compile with `pdflatex main.tex` twice inside `docs/tex/`, or upload that folder to Overleaf.

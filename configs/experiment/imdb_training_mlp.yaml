@@ -1,0 +1,16 @@
+# @package _global_
+# IMDb, robust training of a non-convex two-layer head: logit = phi @ a + v @ tanh(W phi), started
+# at the checkpoint's linear head. The hidden units start in mirrored pairs (equal rows of W,
+# v = +-0.5), so they cancel but W trains from the first step; 0.5 is the smallest of 0.5, 1 and 2
+# that gives the hidden layer at least a quarter of the logit change on the exact path of fold 0,
+# chosen without any sampler result. Everything else as in imdb_training.
+defaults:
+  - imdb_training
+  - _self_
+name: imdb_training_mlp
+experiment:
+  head:
+    hidden: 8
+    init_seed: 0       # one draw of W, shared by every arm, fold and seed
+    init_scale: 1.0    # W ~ N(0, 1/p): hidden pre-activations of order 0.8 on these features
+    output_scale: 0.5

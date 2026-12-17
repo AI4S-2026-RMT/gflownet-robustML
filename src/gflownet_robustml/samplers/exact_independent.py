@@ -1,4 +1,4 @@
-"""Exact coordinatewise sampling for separable problems (spec: ``gamma = 0`` baseline).
+"""Exact coordinatewise sampling for separable problems (the ``gamma = 0`` baseline).
 
 When ``log_weight`` is a sum of per-bit terms, the target is a product of independent bits, and
 each bit's flip probability follows from a single-bit flip of the clean input:

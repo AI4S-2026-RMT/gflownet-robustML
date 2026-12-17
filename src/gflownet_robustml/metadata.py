@@ -68,7 +68,7 @@ def write_metadata(cfg: DictConfig, output_dir: Path) -> Path:
     root = Path(__file__).resolve().parents[2]
     with zipfile.ZipFile(output_dir / "source.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         files = [*root.glob("src/**/*.py"), *root.glob("configs/**/*.yaml")]
-        files += [root / "pyproject.toml", root / "uv.lock", root / "docs/spec_6_1.md"]
+        files += [root / "pyproject.toml", root / "uv.lock"]
         for source in sorted(files):
             if source.is_file():
                 archive.write(source, source.relative_to(root))

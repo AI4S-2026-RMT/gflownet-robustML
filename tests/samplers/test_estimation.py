@@ -34,3 +34,19 @@ def test_estimator_charges_one_gradient_evaluation_per_sample() -> None:
     snap = counting.tracker.snapshot()
     assert snap.gradient_evaluations == 21
     assert snap.loss_evaluations == 0
+
+
+def test_blocking_over_observations_changes_neither_estimate_nor_cost(monkeypatch) -> None:
+    from gflownet_robustml.samplers import estimation
+
+    problem = BinaryClassificationProblem.generate(d=5, n=6, gamma=1.0, tau=0.5, seed=2)
+    rng = np.random.default_rng(3)
+    x = rng.choice(np.array([-1, 1], dtype=np.int8), size=(6, 9, 5))
+    samples = Samples(x, log_weights=rng.normal(size=(6, 9)))
+    theta = rng.normal(size=5)
+    whole = estimate_gradients(problem, theta, samples)
+    monkeypatch.setattr(estimation, "MAX_GRADIENT_ENTRIES", 2 * 9 * 5)  # two observations
+    counting = CountingProblem(problem, CostTracker())
+    blocked = estimate_gradients(counting, theta, samples)
+    np.testing.assert_allclose(blocked, whole, rtol=1e-12)
+    assert counting.tracker.snapshot().gradient_evaluations == 6 * 9

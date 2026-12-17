@@ -4,7 +4,7 @@ The paper does not specify the sequence, so we fix one: **normalized gradient de
 ``F_eps``**, ``theta_{t+1} = clip(theta_t - step_length * G_t / ||G_t||)`` with ``G_t`` the exact
 averaged gradient (``F_eps`` is what robust training minimizes). Two reasons:
 
-* every method must see the *same* sequence (spec), so it cannot depend on any sampler's noisy
+* every method must see the *same* sequence, so it cannot depend on any sampler's noisy
   gradient; the exact gradient is evaluation-only and is never charged;
 * the Euclidean ``step_length`` *is* the "size of the predictor update" knob of part D, independent
   of the problem's gradient scale (which shrinks with ``d``). The clip to the allowed box can make a

@@ -1,0 +1,45 @@
+# @package _global_
+# IMDb, robust training: each method's estimated gradient drives its own head. Cohort 1 is split
+# into two folds of 96 reviews; heads are trained on one and evaluated exactly on the other, then
+# the folds swap. Needs a finished imdb_cohort1 run and its cached features.
+name: imdb_training
+experiment:
+  _target_: gflownet_robustml.imdb.head_training.run
+  assets: outputs/imdb-assets
+  cohort: outputs/imdb/cohort1/lr0.01   # reviews.json, strata.json, screening.csv
+  lam: 0.25
+  epsilon: 0.5
+  updates: 30
+  head_step: 0.01        # halved while the exact path's median gradient cosine < min_cosine
+  min_cosine: 0.9
+  seeds: [0, 1, 2, 3, 4]
+  budget_divisor: 1      # divides every method's draws and sampler updates (report: 1, 10, 100)
+  methods:
+    # Per-review budgets as in imdb_cohort1. With 96 training reviews, 30 updates cost about 1.85M
+    # loss evaluations per fold: the GFlowNet's training updates are halved (same trajectories
+    # per review) and every other count scales with the number of reviews.
+    importance_prior:    # 30 * 96 * 640 = 1.84M
+      sampler: categorical_importance_prior
+      updates: 0
+      samples: 640
+    importance:
+      sampler: categorical_importance
+      updates: 0
+      samples: 640
+    metropolis:          # 30 * 96 * 8 * (1 + 32) + 30 * 96 * 384 = 1.87M
+      sampler: categorical_mcmc
+      updates: 32
+      samples: 384
+      overrides: {chains: 8, steps_per_update: 1}
+    gflownet:            # equal weights: same training, no loss evaluation per draw (0.37M)
+      sampler: categorical_gflownet
+      updates: 150
+      first_updates: 1500
+      samples: 512
+      overrides: {hidden: [64], batch_size: 64}
+    gflownet_reweighted: # 1500 * 64 + 29 * 150 * 64 + 30 * 96 + 30 * 96 * 512 = 1.85M
+      sampler: categorical_gflownet_reweighted
+      updates: 150
+      first_updates: 1500
+      samples: 512
+      overrides: {hidden: [64], batch_size: 64}

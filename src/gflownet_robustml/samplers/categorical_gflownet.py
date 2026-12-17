@@ -1,4 +1,4 @@
-"""Conditional GFlowNet for categorical problems with a change budget (spec section 4).
+"""Conditional GFlowNet for categorical problems with a change budget.
 
 The categorical counterpart of ``gflownet.py``. Sites are decided in the fixed order
 ``j = 0 .. d-1``; step ``j`` picks one of site ``j``'s options. Options beyond the site's arity,
