@@ -21,10 +21,11 @@ uv sync
 uv run pre-commit install --install-hooks   # one-time: enable git hooks
 ```
 
-Optional dependency group, not needed for Section 6.1 or CI:
+Optional dependency groups, not needed for Section 6.1 or CI:
 
 ```sh
 uv sync --group imdb       # transformers, for the IMDb application
+uv sync --group notebook   # jupyter, ipywidgets, pandas, for notebooks/
 ```
 
 ## Everyday commands
@@ -264,4 +265,5 @@ configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 results/                 archived results of the report (CSVs and run metadata)
 docs/overleaf/           project description and its LaTeX source
+notebooks/               plots of an earlier IMDb study (optional `notebook` group)
 ```
