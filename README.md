@@ -173,8 +173,8 @@ uv run python -m gflownet_robustml.analysis.paper_figures \
 Writes the figures of the four final sweeps as PDFs, plus `table_error.tex`. Give the dated sweep
 folders: a parent folder would mix in older runs.
 
-The final results (CSVs and run metadata) are committed in `results/6_1/`. To rebuild the figures
-from them, without rerunning the sweeps:
+The final results (CSVs and run metadata) are committed as `results/6_1.tar.xz`. To rebuild the
+figures from them, without rerunning the sweeps:
 
 ```sh
 R=results/6_1
