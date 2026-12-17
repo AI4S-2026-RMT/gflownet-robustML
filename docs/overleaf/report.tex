@@ -35,7 +35,7 @@
 \def\bottomtitlebar{\vskip .25in \hrule height1pt \vskip .2in}
 \makeatother
 
-\icmltitlerunning{GFlowNets for Robust Learning}
+\icmltitlerunning{GFlowNets for Robust Learning --- AI4S 2026 project for CS-433}
 
 \begin{document}
 
@@ -47,11 +47,13 @@
     \icmlauthor{Matteo Pinto}{}
     \icmlauthor{Thomas Kemper}{}
   \end{icmlauthorlist}
-  %\icmlaffiliation{epfl}{EPFL}
-  %\icmlcorrespondingauthor{Roberto Goelzer}{roberto.goelzer@epfl.ch}
+  {\centering
+    \textit{Machine Learning -- EPFL CS-433, Autumn 2026 -- \href{https://github.com/AI4S-2026-RMT/gflownet-robustML}{GitHub: AI4S-2026-RMT/gflownet-robustML}}
+    \par
+  }
   \vskip 0.15in
 ]
-%\printAffiliationsAndNotice\string{}
+
 
 \begin{abstract}
 \textbf{Entropy-regularized Wasserstein distributionally robust optimization (DRO) requires expectations over discrete adversarial distributions whose support can grow exponentially and which change with every predictor update. We study generative flow networks (GFlowNets) as learned samplers shared across observations and reused across updates. Since the learned distribution may differ from the adversarial distribution, we exploit its exact sampling probabilities to obtain a consistent importance-weighted estimator of the robust objective's gradient. On three testbeds, reweighting substantially reduces gradient error, particularly when the sampler has sufficient training budget or the adversarial distribution evolves smoothly. Once gradient estimates are sufficiently accurate, further improvements have little effect on the final robust predictor. The substantial sampler-training overhead limits the practical benefits of learned proposals.} 
