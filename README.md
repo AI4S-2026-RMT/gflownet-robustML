@@ -263,4 +263,5 @@ src/gflownet_robustml/   library code: cli.py (hydra entry point), problems/, re
 configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 results/                 archived results of the report (CSVs and run metadata)
+docs/overleaf/           project description and its LaTeX source
 ```
