@@ -237,6 +237,9 @@ one dot product with cached features, so wall-clock times are not BERT timings.
 
 ### Report figure and tables
 
+Open [IMDb results](notebooks/imdb_results.ipynb) to read them without running anything. To rebuild the
+files used in the report:
+
 ```sh
 tar -xJf results/imdb.tar.xz -C results
 uv run python -m gflownet_robustml.imdb.paper_figures results/imdb reports/figures
@@ -278,5 +281,5 @@ configs/                 hydra configs
 tests/                   pytest suite (mirrors src/)
 results/                 archived results of the report (CSVs and run metadata)
 docs/overleaf/           project description and its LaTeX source
-notebooks/               TFBind notebooks and earlier IMDb plots (optional `notebook` group)
+notebooks/               IMDb and TFBind result notebooks (optional `notebook` group)
 ```
